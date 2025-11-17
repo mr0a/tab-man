@@ -298,9 +298,7 @@ export async function setActiveSpace(spaceId) {
     activeSpaceId.set(spaceId);
     
     // Clear active collection when changing space
-    if (spaceId === null) {
-      activeCollectionId.set(null);
-    }
+    activeCollectionId.set(null);
   } catch (error) {
     console.error('Failed to set active space:', error);
     throw error;
