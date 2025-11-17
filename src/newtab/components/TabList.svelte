@@ -158,10 +158,14 @@
     return 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
   }
   
-  // Truncate URL for display
-  function truncateUrl(url, maxLength = 60) {
-    if (url.length <= maxLength) return url;
-    return url.substring(0, maxLength) + '...';
+  // Extract domain from URL
+  function getDomain(url) {
+    try {
+      const urlObj = new URL(url);
+      return urlObj.hostname;
+    } catch {
+      return url;
+    }
   }
 </script>
 
@@ -247,10 +251,10 @@
   </div>
   
   <!-- Tab List -->
-  <div class="flex-1 overflow-y-auto p-6">
+  <div class="flex-1 overflow-y-auto">
     {#if !$activeCollectionId}
       <!-- No Collection Selected -->
-      <div class="flex flex-col items-center justify-center h-full text-center">
+      <div class="flex flex-col items-center justify-center h-full text-center p-6">
         <svg class="w-16 h-16 text-gray-300 dark:text-gray-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
         </svg>
@@ -263,7 +267,7 @@
       </div>
     {:else if $currentTabs.length === 0}
       <!-- Empty State -->
-      <div class="flex flex-col items-center justify-center h-full text-center">
+      <div class="flex flex-col items-center justify-center h-full text-center p-6">
         <svg class="w-16 h-16 text-gray-300 dark:text-gray-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
         </svg>
@@ -285,23 +289,35 @@
         </button>
       </div>
     {:else}
-      <!-- Tab Cards -->
-      <div class="grid gap-3 max-w-4xl">
-        {#each $currentTabs as tab (tab.id)}
-          <div
-            role="button"
-            tabindex="0"
-            draggable="true"
-            on:dragstart={(e) => handleDragStart(e, tab.id)}
-            on:dragover={(e) => handleDragOver(e, tab.id)}
-            on:dragleave={handleDragLeave}
-            on:drop={(e) => handleDrop(e, tab.id)}
-            on:dragend={handleDragEnd}
-            class="group bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4 hover:shadow-md transition-all cursor-move {dragOverTabId === tab.id ? 'border-primary-500 dark:border-primary-400 border-2' : ''} {draggedTabId === tab.id ? 'opacity-50' : ''}"
-          >
-            <div class="flex items-start gap-3">
+      <!-- Tab Tiles Grid with 1.5rem padding -->
+      <div class="p-6">
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
+          {#each $currentTabs as tab (tab.id)}
+            <div
+              role="button"
+              tabindex="0"
+              draggable="true"
+              on:dragstart={(e) => handleDragStart(e, tab.id)}
+              on:dragover={(e) => handleDragOver(e, tab.id)}
+              on:dragleave={handleDragLeave}
+              on:drop={(e) => handleDrop(e, tab.id)}
+              on:dragend={handleDragEnd}
+              class="group relative bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3 hover:shadow-lg hover:border-primary-400 dark:hover:border-primary-600 transition-all cursor-move {dragOverTabId === tab.id ? 'border-primary-500 dark:border-primary-400 border-2' : ''} {draggedTabId === tab.id ? 'opacity-50' : ''}"
+              title={tab.url}
+            >
+              <!-- Remove button (top-right) -->
+              <button
+                on:click={() => handleRemoveTab(tab.id)}
+                class="absolute top-2 right-2 p-1 rounded-md opacity-0 group-hover:opacity-100 hover:bg-red-100 dark:hover:bg-red-900/30 text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-all"
+                title="Remove tab"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+              
               <!-- Favicon -->
-              <div class="flex-shrink-0 w-6 h-6 mt-0.5">
+              <div class="w-8 h-8 mb-3">
                 <img 
                   src={getFaviconUrl(tab)} 
                   alt=""
@@ -312,38 +328,29 @@
                 />
               </div>
               
-              <!-- Tab Info -->
-              <div class="flex-1 min-w-0">
-                <h3 class="text-sm font-medium text-gray-900 dark:text-gray-100 truncate mb-1">
-                  {tab.title || 'Untitled'}
-                </h3>
-                <a 
-                  href={tab.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="text-xs text-primary-600 dark:text-primary-400 hover:underline block truncate"
-                  title={tab.url}
-                >
-                  {truncateUrl(tab.url)}
-                </a>
-                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  Saved {formatTimestamp(tab.savedAt)}
-                </p>
-              </div>
+              <!-- Title (2 lines max) -->
+              <h3 class="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2 line-clamp-2 min-h-[2.5rem]">
+                {tab.title || 'Untitled'}
+              </h3>
               
-              <!-- Remove Button -->
-              <button
-                on:click={() => handleRemoveTab(tab.id)}
-                class="flex-shrink-0 p-1.5 rounded-md opacity-0 group-hover:opacity-100 hover:bg-red-100 dark:hover:bg-red-900/30 text-gray-400 dark:text-gray-500 hover:text-red-600 dark:hover:text-red-400 transition-all"
-                title="Remove tab"
+              <!-- URL -->
+              <a 
+                href={tab.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-xs text-primary-600 dark:text-primary-400 hover:underline block truncate mb-1"
+                title={tab.url}
               >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
+                {getDomain(tab.url)}
+              </a>
+              
+              <!-- Timestamp -->
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                Saved {formatTimestamp(tab.savedAt)}
+              </p>
             </div>
-          </div>
-        {/each}
+          {/each}
+        </div>
       </div>
     {/if}
   </div>

@@ -50,6 +50,18 @@ export const currentTabs = writable([]);
  */
 export const theme = writable('light');
 
+/**
+ * Store for left sidebar collapsed state
+ * @type {import('svelte/store').Writable<boolean>}
+ */
+export const leftSidebarCollapsed = writable(false);
+
+/**
+ * Store for right sidebar collapsed state
+ * @type {import('svelte/store').Writable<boolean>}
+ */
+export const rightSidebarCollapsed = writable(false);
+
 // ==================== DERIVED STORES ====================
 
 /**
@@ -107,7 +119,8 @@ export async function loadAllData() {
       loadCollections(),
       loadActiveSpace(),
       loadActiveCollection(),
-      loadTheme()
+      loadTheme(),
+      loadSidebarStates()
     ]);
   } catch (error) {
     console.error('Failed to load data:', error);
@@ -181,10 +194,27 @@ export async function loadActiveCollection() {
 export async function loadTheme() {
   try {
     const savedTheme = await storageManager.getTheme();
-    theme.set(savedTheme);
+    theme.set(savedTheme || 'light'); // Default to 'light' if not set
   } catch (error) {
     console.error('Failed to load theme:', error);
-    throw error;
+    theme.set('light'); // Fallback to light theme on error
+  }
+}
+
+/**
+ * Load sidebar states from storage
+ * @returns {Promise<void>}
+ */
+export async function loadSidebarStates() {
+  try {
+    const states = await storageManager.getSidebarStates();
+    leftSidebarCollapsed.set(states.leftCollapsed);
+    rightSidebarCollapsed.set(states.rightCollapsed);
+  } catch (error) {
+    console.error('Failed to load sidebar states:', error);
+    // Fallback to default states (both expanded)
+    leftSidebarCollapsed.set(false);
+    rightSidebarCollapsed.set(false);
   }
 }
 
@@ -474,6 +504,41 @@ export async function restoreTabs(options = {}) {
 }
 
 /**
+ * Add a tab from Chrome to the active collection
+ * @param {Object} chromeTab - Chrome tab object
+ * @returns {Promise<void>}
+ */
+export async function addTabToCollection(chromeTab) {
+  try {
+    const collectionId = get(activeCollectionId);
+    if (!collectionId) {
+      throw new Error('No active collection selected');
+    }
+    
+    // Create tab data model from Chrome tab
+    const tabData = {
+      url: chromeTab.url,
+      title: chromeTab.title,
+      favIconUrl: chromeTab.favIconUrl
+    };
+    
+    // Add to storage
+    const updatedCollection = await storageManager.addTabsToCollection(collectionId, [tabData]);
+    
+    // Update collections store
+    collections.update(c => c.map(col => 
+      col.id === collectionId ? updatedCollection : col
+    ));
+    
+    // Update current tabs
+    currentTabs.set(updatedCollection.tabs || []);
+  } catch (error) {
+    console.error('Failed to add tab to collection:', error);
+    throw error;
+  }
+}
+
+/**
  * Remove a tab from the active collection
  * @param {string} tabId - Tab ID to remove
  * @returns {Promise<void>}
@@ -559,6 +624,40 @@ export async function setTheme(newTheme) {
     theme.set(newTheme);
   } catch (error) {
     console.error('Failed to set theme:', error);
+    throw error;
+  }
+}
+
+// -------------------- SIDEBAR ACTIONS --------------------
+
+/**
+ * Toggle left sidebar collapsed state
+ * @returns {Promise<void>}
+ */
+export async function toggleLeftSidebar() {
+  try {
+    const current = get(leftSidebarCollapsed);
+    const newState = !current;
+    await storageManager.setSidebarState('left', newState);
+    leftSidebarCollapsed.set(newState);
+  } catch (error) {
+    console.error('Failed to toggle left sidebar:', error);
+    throw error;
+  }
+}
+
+/**
+ * Toggle right sidebar collapsed state
+ * @returns {Promise<void>}
+ */
+export async function toggleRightSidebar() {
+  try {
+    const current = get(rightSidebarCollapsed);
+    const newState = !current;
+    await storageManager.setSidebarState('right', newState);
+    rightSidebarCollapsed.set(newState);
+  } catch (error) {
+    console.error('Failed to toggle right sidebar:', error);
     throw error;
   }
 }

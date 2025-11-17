@@ -561,6 +561,47 @@ export class StorageManager {
   }
 
   /**
+   * Get sidebar states
+   * @returns {Promise<Object>} Object with leftCollapsed and rightCollapsed properties
+   */
+  async getSidebarStates() {
+    const data = await this._get('settings');
+    const settings = data.settings || {};
+    
+    return {
+      leftCollapsed: settings.leftSidebarCollapsed || false,
+      rightCollapsed: settings.rightSidebarCollapsed || false
+    };
+  }
+
+  /**
+   * Set sidebar state
+   * @param {string} side - Sidebar side ('left' or 'right')
+   * @param {boolean} collapsed - Collapsed state
+   * @returns {Promise<void>}
+   */
+  async setSidebarState(side, collapsed) {
+    if (side !== 'left' && side !== 'right') {
+      throw new Error('Side must be "left" or "right"');
+    }
+    
+    if (typeof collapsed !== 'boolean') {
+      throw new Error('Collapsed must be a boolean');
+    }
+    
+    const data = await this._get('settings');
+    const settings = data.settings || {};
+    
+    if (side === 'left') {
+      settings.leftSidebarCollapsed = collapsed;
+    } else if (side === 'right') {
+      settings.rightSidebarCollapsed = collapsed;
+    }
+    
+    await this._set({ settings });
+  }
+
+  /**
    * Initialize storage with default structure
    * @returns {Promise<void>}
    */
@@ -581,7 +622,9 @@ export class StorageManager {
       updates.settings = {
         activeSpaceId: null,
         activeCollectionId: null,
-        theme: 'light'
+        theme: 'light',
+        leftSidebarCollapsed: false,
+        rightSidebarCollapsed: false
       };
     }
     

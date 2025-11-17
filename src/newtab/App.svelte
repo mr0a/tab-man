@@ -1,9 +1,10 @@
 <script>
   import { onMount } from 'svelte';
-  import { loadAllData, theme, toggleTheme } from '../lib/stores.js';
+  import { loadAllData, theme, toggleTheme, leftSidebarCollapsed, toggleLeftSidebar, rightSidebarCollapsed, toggleRightSidebar } from '../lib/stores.js';
   import SpaceList from './components/SpaceList.svelte';
   import CollectionList from './components/CollectionList.svelte';
   import TabList from './components/TabList.svelte';
+  import RightSidebar from './components/RightSidebar.svelte';
   import CreateModal from './components/CreateModal.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
   
@@ -30,10 +31,13 @@
   // Apply theme class to document
   $: {
     if (typeof document !== 'undefined') {
+      console.log('Applying theme:', $theme);
       if ($theme === 'dark') {
         document.documentElement.classList.add('dark');
+        console.log('Dark class added to document');
       } else {
         document.documentElement.classList.remove('dark');
+        console.log('Dark class removed from document');
       }
     }
   }
@@ -53,9 +57,31 @@
   // Handle theme toggle
   async function handleThemeToggle() {
     try {
-      await toggleTheme();
+      console.log('Theme toggle clicked, current theme:', $theme);
+      const newTheme = await toggleTheme();
+      console.log('Theme toggled to:', newTheme);
     } catch (error) {
       console.error('Failed to toggle theme:', error);
+    }
+  }
+  
+  // Handle left sidebar toggle
+  async function handleLeftSidebarToggle() {
+    try {
+      console.log('Left sidebar toggle clicked, current state:', $leftSidebarCollapsed);
+      await toggleLeftSidebar();
+      console.log('Left sidebar toggled to:', $leftSidebarCollapsed);
+    } catch (error) {
+      console.error('Failed to toggle left sidebar:', error);
+    }
+  }
+  
+  // Handle right sidebar toggle
+  async function handleRightSidebarToggle() {
+    try {
+      await toggleRightSidebar();
+    } catch (error) {
+      console.error('Failed to toggle right sidebar:', error);
     }
   }
   
@@ -208,7 +234,7 @@
     </div>
   </header>
   
-  <!-- Main Content Area with Sidebar -->
+  <!-- Main Content Area with Sidebar - Three Column Layout -->
   <div class="flex-1 flex overflow-hidden">
     <!-- Sidebar Overlay for Mobile -->
     {#if isSidebarOpen}
@@ -221,26 +247,62 @@
       ></div>
     {/if}
     
-    <!-- Sidebar Container -->
+    <!-- Left Sidebar Container -->
     <aside
-      class="fixed md:relative inset-y-0 left-0 z-50 md:z-0 w-[280px] flex flex-col bg-gray-50 dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 transform transition-transform duration-300 ease-in-out md:transform-none {isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}"
-      style="top: 4rem;"
+      class="fixed md:relative inset-y-0 left-0 z-50 md:z-0 flex flex-col bg-gray-50 dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 transform transition-all duration-300 ease-in-out md:transform-none {isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'} {$leftSidebarCollapsed ? 'md:w-[48px]' : 'md:w-[280px]'} w-[280px]"
     >
-      <!-- SpaceList Component -->
-      <div class="flex-1 overflow-hidden">
-        <SpaceList />
-      </div>
+      <!-- Left Sidebar Toggle Button (Desktop) -->
+      <button
+        on:click={handleLeftSidebarToggle}
+        class="hidden md:flex absolute -right-3 top-4 z-10 w-6 h-6 items-center justify-center bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full shadow-md hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+        title={$leftSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        aria-label={$leftSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+      >
+        <svg class="w-3 h-3 text-gray-600 dark:text-gray-400 transition-transform {$leftSidebarCollapsed ? '' : 'rotate-180'}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+        </svg>
+      </button>
       
-      <!-- CollectionList Component -->
-      <div class="flex-1 overflow-hidden border-t border-gray-200 dark:border-gray-700">
-        <CollectionList />
+      <!-- Sidebar Content (hidden when collapsed on desktop) -->
+      <div class="flex-1 flex flex-col overflow-hidden {$leftSidebarCollapsed ? 'md:hidden' : ''}">
+        <!-- SpaceList Component -->
+        <div class="flex-1 overflow-hidden">
+          <SpaceList />
+        </div>
+        
+        <!-- CollectionList Component -->
+        <div class="flex-1 overflow-hidden border-t border-gray-200 dark:border-gray-700">
+          <CollectionList />
+        </div>
       </div>
     </aside>
     
-    <!-- Main Content Area -->
-    <main class="flex-1 overflow-hidden">
+    <!-- Main Content Area - Expands based on sidebar states -->
+    <main class="flex-1 overflow-hidden transition-all duration-300 ease-in-out">
       <TabList />
     </main>
+    
+    <!-- Right Sidebar Container -->
+    <aside
+      class="relative flex flex-col bg-gray-50 dark:bg-gray-800 border-l border-gray-200 dark:border-gray-700 transition-all duration-300 ease-in-out {$rightSidebarCollapsed ? 'w-[48px]' : 'w-[320px]'}"
+    >
+      <!-- Right Sidebar Toggle Button -->
+      <button
+        on:click={handleRightSidebarToggle}
+        class="absolute -left-3 top-4 z-10 w-6 h-6 flex items-center justify-center bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full shadow-md hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+        title={$rightSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        aria-label={$rightSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+      >
+        <svg class="w-3 h-3 text-gray-600 dark:text-gray-400 transition-transform {$rightSidebarCollapsed ? 'rotate-180' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
+      
+      <!-- Right Sidebar Content (hidden when collapsed) -->
+      <div class="flex-1 overflow-hidden {$rightSidebarCollapsed ? 'hidden' : ''}">
+        <RightSidebar />
+      </div>
+    </aside>
   </div>
 </div>
 
