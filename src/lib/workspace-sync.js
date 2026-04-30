@@ -17,6 +17,7 @@ export class WorkspaceSync {
     this._paused = false;
     this._debounceTimer = null;
     this._pendingSync = false;
+    this._activationGracePeriod = null;
   }
 
   /**
@@ -27,6 +28,8 @@ export class WorkspaceSync {
     this._activeWorkspaceId = workspaceId;
     this._paused = false;
     this._pendingSync = false;
+    // Skip syncs for a short period after activation to let tabs load
+    this._activationGracePeriod = Date.now() + 3000;
     console.log('[WorkspaceSync] Started for workspace:', workspaceId);
   }
 
@@ -125,8 +128,16 @@ export class WorkspaceSync {
       return { tabCount: 0 };
     }
 
+    // Don't sync during activation grace period (tabs still loading)
+    if (this._activationGracePeriod && Date.now() < this._activationGracePeriod) {
+      console.log('[WorkspaceSync] Skipping sync during grace period');
+      return { tabCount: 0 };
+    }
+    this._activationGracePeriod = null;
+
     try {
-      const chromeTabs = await chrome.tabs.query({ currentWindow: true });
+      const focusedWindow = await chrome.windows.getLastFocused();
+      const chromeTabs = await chrome.tabs.query({ windowId: focusedWindow.id });
 
       const tabs = [];
       for (let i = 0; i < chromeTabs.length; i++) {

@@ -132,7 +132,9 @@ async function handleActivateWorkspace(workspaceId, sendResponse) {
 
     // Open workspace tabs first (so window doesn't close when all tabs removed)
     const workspaceTabs = workspace.tabs || [];
-    const sortedTabs = [...workspaceTabs].sort((a, b) => (a.order || 0) - (b.order || 0));
+    const sortedTabs = [...workspaceTabs]
+      .filter(t => t.url && t.url !== 'about:blank' && !t.url.startsWith('chrome://'))
+      .sort((a, b) => (a.order || 0) - (b.order || 0));
 
     for (let i = 0; i < sortedTabs.length; i++) {
       try {
