@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Tab Manager",
   "version": "1.0.0",
-  "description": "Organize your browser tabs into spaces and collections",
+  "description": "Organize your browser tabs into focused workspaces",
   "permissions": [
     "tabs",
     "storage"
@@ -10,6 +10,7 @@
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },
+  "options_page": "settings.html",
   "background": {
     "service_worker": "service-worker.js"
   }

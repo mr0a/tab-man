@@ -1,5 +1,5 @@
 <script>
-  import { workspaces, activeWorkspaceId, setActiveWorkspace, createWorkspace, updateWorkspace, deleteWorkspace } from '../../lib/stores.js';
+  import { workspaces, activeWorkspaceId, setActiveWorkspace, activateWorkspace, deactivateWorkspace, createWorkspace, updateWorkspace, deleteWorkspace } from '../../lib/stores.js';
   import WorkspaceCard from './WorkspaceCard.svelte';
   import CreateModal from './CreateModal.svelte';
 
@@ -66,9 +66,9 @@
     const { id } = event.detail;
     try {
       if ($activeWorkspaceId === id) {
-        await setActiveWorkspace(null);
+        await deactivateWorkspace();
       } else {
-        await setActiveWorkspace(id);
+        await activateWorkspace(id);
       }
     } catch (error) {
       console.error('Failed to activate workspace:', error);

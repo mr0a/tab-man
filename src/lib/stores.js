@@ -225,6 +225,56 @@ export async function setActiveWorkspace(id) {
 // Legacy alias
 export const setActiveSpace = setActiveWorkspace;
 
+/**
+ * Activate a workspace — tells service worker to close old tabs and open workspace tabs
+ */
+export async function activateWorkspace(id) {
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: 'ACTIVATE_WORKSPACE',
+      workspaceId: id
+    });
+
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to activate workspace');
+    }
+
+    activeWorkspaceId.set(id);
+    workspaces.update(w => w.map(ws => ({
+      ...ws,
+      isActive: ws.id === id
+    })));
+
+    const ws = get(workspaces).find(w => w.id === id);
+    currentTabs.set(ws ? ws.tabs || [] : []);
+  } catch (error) {
+    console.error('Failed to activate workspace:', error);
+    throw error;
+  }
+}
+
+/**
+ * Deactivate the current workspace — stops sync, clears active state
+ */
+export async function deactivateWorkspace() {
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: 'DEACTIVATE_WORKSPACE'
+    });
+
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to deactivate workspace');
+    }
+
+    activeWorkspaceId.set(null);
+    workspaces.update(w => w.map(ws => ({ ...ws, isActive: false })));
+    currentTabs.set([]);
+  } catch (error) {
+    console.error('Failed to deactivate workspace:', error);
+    throw error;
+  }
+}
+
 // -------------------- TAB ACTIONS --------------------
 
 /**
@@ -397,4 +447,46 @@ export async function loadActiveSpace() {
 
 export async function loadActiveCollection() {
   // No-op: collections no longer exist
+}
+
+// -------------------- SYNC BROADCAST LISTENER --------------------
+
+/**
+ * Listen for messages from the service worker (sync updates, tab changes)
+ */
+if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
+  chrome.runtime.onMessage.addListener((message) => {
+    switch (message.type) {
+      case 'WORKSPACE_SYNCED':
+        if (message.workspaceId === get(activeWorkspaceId)) {
+          loadWorkspaces();
+          loadActiveWorkspace();
+        }
+        break;
+
+      case 'TABS_CHANGED':
+        if (message.workspaceId === get(activeWorkspaceId)) {
+          loadWorkspaces();
+          loadActiveWorkspace();
+        }
+        break;
+
+      case 'WORKSPACE_ACTIVATED':
+        activeWorkspaceId.set(message.workspaceId);
+        loadWorkspaces();
+        loadActiveWorkspace();
+        break;
+
+      case 'WORKSPACE_DEACTIVATED':
+        activeWorkspaceId.set(null);
+        currentTabs.set([]);
+        loadWorkspaces();
+        break;
+
+      case 'STORAGE_CHANGED':
+        loadWorkspaces();
+        loadActiveWorkspace();
+        break;
+    }
+  });
 }

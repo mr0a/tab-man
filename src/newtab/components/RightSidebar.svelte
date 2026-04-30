@@ -1,13 +1,14 @@
 <script>
   import { onMount } from "svelte";
-  import { activeCollection, addTabToCollection } from "../../lib/stores.js";
+  import {
+    activeWorkspace,
+    activeWorkspaceId,
+    saveCurrentTabs,
+  } from "../../lib/stores.js";
 
   let windows = $state([]);
   let collapsedWindows = $state(new Set());
 
-  /**
-   * Load current browser windows and tabs
-   */
   async function loadWindows() {
     try {
       const browserWindows = await chrome.windows.getAll({ populate: true });
@@ -16,15 +17,12 @@
         focused: win.focused,
         tabs: win.tabs || [],
       }));
+      collapsedWindows = new Set(windows.map((win) => win.id));
     } catch (error) {
       console.error("Failed to load windows:", error);
     }
   }
 
-  /**
-   * Toggle window collapse state
-   * @param {number} windowId - Window ID
-   */
   function toggleWindow(windowId) {
     if (collapsedWindows.has(windowId)) {
       collapsedWindows.delete(windowId);
@@ -34,53 +32,26 @@
     collapsedWindows = new Set(collapsedWindows);
   }
 
-  /**
-   * Save a single tab to active collection
-   * @param {Object} tab - Chrome tab object
-   */
-  async function saveTab(tab) {
-    if (!$activeCollection) return;
-
+  async function saveAllCurrentTabs() {
+    if (!$activeWorkspace) return;
     try {
-      await addTabToCollection(tab);
-    } catch (error) {
-      console.error("Failed to save tab:", error);
-    }
-  }
-
-  /**
-   * Save all tabs from a window
-   * @param {Array} windowTabs - Array of Chrome tab objects
-   */
-  async function saveAllTabsFromWindow(windowTabs) {
-    if (!$activeCollection) return;
-
-    try {
-      for (const tab of windowTabs) {
-        await addTabToCollection(tab);
-        chrome.tabs.discard(tab.id);
-      }
+      await saveCurrentTabs();
     } catch (error) {
       console.error("Failed to save tabs:", error);
     }
   }
 
-  /**
-   * Focus the provided window on screen
-   * @param window - The window object which needs to be focused
-   */
   async function focusWindow(window) {
     try {
       await chrome.windows.update(window.id, { focused: true });
     } catch (error) {
-      console.error("Failed ot focus window:", error);
+      console.error("Failed to focus window:", error);
     }
   }
 
   onMount(() => {
     loadWindows();
 
-    // Refresh when tabs change
     const handleTabUpdate = () => loadWindows();
     chrome.tabs.onCreated.addListener(handleTabUpdate);
     chrome.tabs.onRemoved.addListener(handleTabUpdate);
@@ -97,14 +68,47 @@
 <div
   class="h-full flex flex-col bg-gray-50 dark:bg-gray-800 border-l border-gray-200 dark:border-gray-700"
 >
+  <!-- Active Workspace Info -->
+  {#if $activeWorkspace}
+    <div class="p-4 border-b border-gray-200 dark:border-gray-700">
+      <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">Active Workspace</h3>
+      <p class="text-sm font-medium text-primary-600 dark:text-primary-400 mt-1">{$activeWorkspace.name}</p>
+      {#if $activeWorkspace.focusTopic}
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 italic">{$activeWorkspace.focusTopic}</p>
+      {/if}
+      <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+        {$activeWorkspace.tabCount || 0} tabs · Created {new Date($activeWorkspace.createdAt).toLocaleDateString()}
+      </p>
+    </div>
+  {/if}
+
   <!-- Header -->
-  <div class="p-4 border-b border-gray-200 dark:border-gray-700">
-    <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100">
-      Open Windows
-    </h2>
-    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-      Click tabs to save to collection
-    </p>
+  <div class="flex justify-between p-4 border-b border-gray-200 dark:border-gray-700">
+    <div>
+      <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100">
+        Open Windows
+      </h2>
+      <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+        Browser tabs across windows
+      </p>
+    </div>
+    {#if $activeWorkspaceId}
+      <button title="Save all tabs to workspace" onclick={() => saveAllCurrentTabs()}>
+        <svg
+          class="w-4 h-4"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"
+          />
+        </svg>
+      </button>
+    {/if}
   </div>
 
   <!-- Windows List -->
@@ -147,41 +151,17 @@
                 </span>
               </button>
             </div>
-            <div class="flex gap-2">
-              <button
-                title="Save all tabs in the window"
-                onclick={() => saveAllTabsFromWindow(window.tabs)}
-                disabled={!$activeCollection}
-                class="disabled:cursor-not-allowed"
-              >
-                <svg
-                  class="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"
-                  />
-                </svg>
-              </button>
-              <span class="text-xs text-gray-500 dark:text-gray-400">
-                {window.tabs.length} tabs
-              </span>
-            </div>
+            <span class="text-xs text-gray-500 dark:text-gray-400">
+              {window.tabs.length} tabs
+            </span>
           </div>
 
           <!-- Tabs List (collapsible) -->
           {#if !collapsedWindows.has(window.id)}
             <div class="bg-white dark:bg-gray-900">
               {#each window.tabs as tab (tab.id)}
-                <button
-                  onclick={() => saveTab(tab)}
-                  disabled={!$activeCollection}
-                  class="w-full px-4 py-2 flex items-start gap-3 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed border-b border-gray-100 dark:border-gray-800 last:border-b-0"
+                <div
+                  class="w-full px-4 py-2 flex items-start gap-3 border-b border-gray-100 dark:border-gray-800 last:border-b-0"
                 >
                   <!-- Favicon -->
                   <img
@@ -212,7 +192,7 @@
                       </p>
                     {/if}
                   </div>
-                </button>
+                </div>
               {/each}
             </div>
           {/if}
@@ -226,12 +206,12 @@
   </div>
 
   <!-- Footer Note -->
-  {#if !$activeCollection}
+  {#if !$activeWorkspaceId}
     <div
       class="p-3 bg-yellow-50 dark:bg-yellow-900/20 border-t border-yellow-200 dark:border-yellow-800"
     >
       <p class="text-xs text-yellow-800 dark:text-yellow-200">
-        Select a collection to save tabs
+        Select a workspace to manage tabs
       </p>
     </div>
   {/if}

@@ -1,19 +1,18 @@
 <script>
   import { 
-    activeCollection,
-    activeCollectionId,
+    activeWorkspace,
+    activeWorkspaceId,
     currentTabs,
     saveCurrentTabs, 
     restoreTabs, 
-    removeTab,
-    reorderTabs
+    removeTab
   } from '../../lib/stores.js';
   
   // Local state
   let isSaving = false;
   let isRestoring = false;
   let message = null;
-  let messageType = 'success'; // 'success' or 'error'
+  let messageType = 'success';
   let draggedTabId = null;
   let dragOverTabId = null;
   
@@ -125,14 +124,11 @@
       
       if (draggedIndex === -1 || targetIndex === -1) return;
       
-      // Create new order
+      // Update order locally (visual reorder)
       const newTabs = [...tabs];
       const [draggedTab] = newTabs.splice(draggedIndex, 1);
       newTabs.splice(targetIndex, 0, draggedTab);
-      
-      // Update order in storage
-      const newOrder = newTabs.map(t => t.id);
-      await reorderTabs(newOrder);
+      currentTabs.set(newTabs);
       
       showMessage('Tab reordered', 'success');
     } catch (error) {
@@ -175,41 +171,27 @@
     <div class="flex items-center justify-between">
       <div>
         <h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">
-          {$activeCollection ? $activeCollection.name : 'Select a Collection'}
+          {$activeWorkspace ? $activeWorkspace.name : 'Select a Workspace'}
         </h1>
-        {#if $activeCollection && $currentTabs.length > 0}
+        {#if $activeWorkspace?.focusTopic}
+          <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400 italic">
+            {$activeWorkspace.focusTopic}
+          </p>
+        {/if}
+        {#if $activeWorkspace && $currentTabs.length > 0}
           <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
             {$currentTabs.length} tab{$currentTabs.length !== 1 ? 's' : ''} saved
           </p>
         {/if}
       </div>
       
-      {#if $activeCollectionId}
+      {#if $activeWorkspaceId}
         <div class="flex items-center gap-3">
-          <button
-            on:click={handleSaveCurrentTabs}
-            disabled={isSaving}
-            class="px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-400 text-white rounded-lg font-medium transition-colors flex items-center gap-2 disabled:cursor-not-allowed"
-            title="Save current browser tabs to this collection"
-          >
-            {#if isSaving}
-              <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-              </svg>
-            {:else}
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
-              </svg>
-            {/if}
-            Save Current Tabs
-          </button>
-          
           <button
             on:click={handleRestoreTabs}
             disabled={isRestoring || $currentTabs.length === 0}
             class="px-4 py-2 bg-gray-600 hover:bg-gray-700 disabled:bg-gray-400 text-white rounded-lg font-medium transition-colors flex items-center gap-2 disabled:cursor-not-allowed"
-            title="Restore all tabs from this collection"
+            title="Restore all tabs from this workspace"
           >
             {#if isRestoring}
               <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -252,17 +234,17 @@
   
   <!-- Tab List -->
   <div class="flex-1 overflow-y-auto">
-    {#if !$activeCollectionId}
-      <!-- No Collection Selected -->
+    {#if !$activeWorkspaceId}
+      <!-- No Workspace Selected -->
       <div class="flex flex-col items-center justify-center h-full text-center p-6">
         <svg class="w-16 h-16 text-gray-300 dark:text-gray-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
         </svg>
         <h3 class="text-lg font-medium text-gray-900 dark:text-gray-100 mb-2">
-          No Collection Selected
+          No Workspace Selected
         </h3>
         <p class="text-gray-500 dark:text-gray-400 max-w-md">
-          Select a collection from the sidebar to view and manage your saved tabs.
+          Select a workspace from the sidebar to view and manage your saved tabs.
         </p>
       </div>
     {:else if $currentTabs.length === 0}
@@ -275,7 +257,7 @@
           No Tabs Saved Yet
         </h3>
         <p class="text-gray-500 dark:text-gray-400 max-w-md mb-4">
-          Click "Save Current Tabs" to save your currently open browser tabs to this collection.
+          Click "Save Current Tabs" to save your currently open browser tabs to this workspace.
         </p>
         <button
           on:click={handleSaveCurrentTabs}

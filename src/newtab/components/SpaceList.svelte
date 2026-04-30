@@ -148,7 +148,7 @@
               on:contextmenu={(e) => showMenu(e, space.id)}
             >
               <!-- Expand/Collapse Icon -->
-              <button
+              <!-- <button
                 on:click|stopPropagation={() => toggleExpand(space.id)}
                 class="mr-2 p-0.5 rounded hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
                 aria-label="Toggle expand"
@@ -161,7 +161,7 @@
                 >
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                 </svg>
-              </button>
+              </button> -->
               
               <!-- Space Name or Edit Input -->
               {#if editingSpaceId === space.id}
