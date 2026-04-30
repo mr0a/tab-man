@@ -28,6 +28,9 @@ export const leftSidebarCollapsed = writable(false);
 /** Right sidebar collapsed state */
 export const rightSidebarCollapsed = writable(false);
 
+/** Auto-sync enabled state */
+export const autoSyncEnabled = writable(false);
+
 // Legacy aliases for components that still reference the old names
 export const spaces = workspaces;
 export const activeSpaceId = activeWorkspaceId;
@@ -81,7 +84,8 @@ export async function loadAllData() {
       loadWorkspaces(),
       loadActiveWorkspace(),
       loadTheme(),
-      loadSidebarStates()
+      loadSidebarStates(),
+      loadAutoSyncEnabled()
     ]);
   } catch (error) {
     console.error('Failed to load data:', error);
@@ -135,6 +139,52 @@ export async function loadSidebarStates() {
     leftSidebarCollapsed.set(false);
     rightSidebarCollapsed.set(false);
   }
+}
+
+export async function loadAutoSyncEnabled() {
+  try {
+    const enabled = await storageManager.getAutoSyncEnabled();
+    autoSyncEnabled.set(enabled);
+  } catch (error) {
+    console.error('Failed to load auto-sync setting:', error);
+    autoSyncEnabled.set(false);
+  }
+}
+
+/**
+ * Toggle auto-sync and notify service worker
+ */
+export async function toggleAutoSync() {
+  const current = get(autoSyncEnabled);
+  const newValue = !current;
+  await storageManager.setAutoSyncEnabled(newValue);
+  autoSyncEnabled.set(newValue);
+
+  // Notify service worker about the setting change
+  try {
+    await chrome.runtime.sendMessage({
+      type: 'SET_AUTO_SYNC',
+      enabled: newValue
+    });
+  } catch (e) {
+    // Service worker may not be ready
+  }
+}
+
+/**
+ * Manually sync current tabs to workspace (one-shot)
+ */
+export async function syncNow() {
+  const wsId = get(activeWorkspaceId);
+  if (!wsId) throw new Error('No active workspace');
+
+  const response = await chrome.runtime.sendMessage({ type: 'SYNC_NOW' });
+  if (!response.success) {
+    throw new Error(response.error || 'Sync failed');
+  }
+  // Reload workspaces to reflect updated tabs
+  await loadWorkspaces();
+  return response;
 }
 
 // -------------------- WORKSPACE ACTIONS --------------------

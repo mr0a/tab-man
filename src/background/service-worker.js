@@ -13,6 +13,12 @@ import { WorkspaceSync } from '../lib/workspace-sync.js';
 
 const storageManager = new StorageManager();
 const workspaceSync = new WorkspaceSync();
+let autoSyncEnabled = false;
+
+// Load auto-sync setting on init
+storageManager.getAutoSyncEnabled().then(enabled => {
+  autoSyncEnabled = enabled;
+}).catch(() => {});
 
 // ==================== INSTALLATION & INITIALIZATION ====================
 
@@ -72,6 +78,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         case 'SYNC_NOW':
           await handleSyncNow(sendResponse);
+          break;
+
+        case 'SET_AUTO_SYNC':
+          await handleSetAutoSync(message.enabled, sendResponse);
           break;
 
         case 'PING':
@@ -200,22 +210,28 @@ async function handleSyncNow(sendResponse) {
   sendResponse({ success: true, tabCount: result.tabCount });
 }
 
+async function handleSetAutoSync(enabled, sendResponse) {
+  autoSyncEnabled = !!enabled;
+  console.log('[ServiceWorker] Auto-sync set to:', autoSyncEnabled);
+  sendResponse({ success: true });
+}
+
 // ==================== TAB EVENT LISTENERS ====================
 
 chrome.tabs.onCreated.addListener((tab) => {
-  if (workspaceSync.isActive()) {
+  if (autoSyncEnabled && workspaceSync.isActive()) {
     workspaceSync.scheduleSync();
   }
 });
 
 chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
-  if (workspaceSync.isActive()) {
+  if (autoSyncEnabled && workspaceSync.isActive()) {
     workspaceSync.scheduleSync();
   }
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.status === 'complete' && workspaceSync.isActive()) {
+  if (changeInfo.status === 'complete' && autoSyncEnabled && workspaceSync.isActive()) {
     workspaceSync.scheduleSync();
 
     broadcastToNewTabPages({
@@ -228,7 +244,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 });
 
 chrome.tabs.onMoved.addListener((tabId, moveInfo) => {
-  if (workspaceSync.isActive()) {
+  if (autoSyncEnabled && workspaceSync.isActive()) {
     workspaceSync.scheduleSync();
   }
 });

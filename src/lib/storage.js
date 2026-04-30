@@ -15,7 +15,8 @@ const DEFAULT_SETTINGS = {
   theme: 'light',
   leftSidebarCollapsed: false,
   rightSidebarCollapsed: false,
-  migrationComplete: false
+  migrationComplete: false,
+  autoSyncEnabled: false
 };
 
 /**
@@ -303,6 +304,28 @@ export class StorageManager {
       settings.rightSidebarCollapsed = collapsed;
     }
 
+    await this._set({ settings });
+  }
+
+  /**
+   * Get auto-sync enabled state
+   * @returns {Promise<boolean>}
+   */
+  async getAutoSyncEnabled() {
+    const data = await this._get('settings');
+    const settings = data.settings || {};
+    return settings.autoSyncEnabled || false;
+  }
+
+  /**
+   * Set auto-sync enabled state
+   * @param {boolean} enabled
+   * @returns {Promise<void>}
+   */
+  async setAutoSyncEnabled(enabled) {
+    const data = await this._get('settings');
+    const settings = data.settings || { ...DEFAULT_SETTINGS };
+    settings.autoSyncEnabled = !!enabled;
     await this._set({ settings });
   }
 

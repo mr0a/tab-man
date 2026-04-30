@@ -4,10 +4,14 @@
     activeWorkspace,
     activeWorkspaceId,
     saveCurrentTabs,
+    autoSyncEnabled,
+    toggleAutoSync,
+    syncNow,
   } from "../../lib/stores.js";
 
   let windows = $state([]);
   let collapsedWindows = $state(new Set());
+  let syncing = $state(false);
 
   async function loadWindows() {
     try {
@@ -38,6 +42,27 @@
       await saveCurrentTabs();
     } catch (error) {
       console.error("Failed to save tabs:", error);
+    }
+  }
+
+  async function handleSyncNow() {
+    if (!$activeWorkspace || syncing) return;
+    syncing = true;
+    try {
+      await syncNow();
+    } catch (error) {
+      console.error("Failed to sync:", error);
+    } finally {
+      syncing = false;
+      loadWindows();
+    }
+  }
+
+  async function handleToggleAutoSync() {
+    try {
+      await toggleAutoSync();
+    } catch (error) {
+      console.error("Failed to toggle auto-sync:", error);
     }
   }
 
@@ -79,6 +104,35 @@
       <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
         {$activeWorkspace.tabCount || 0} tabs · Created {new Date($activeWorkspace.createdAt).toLocaleDateString()}
       </p>
+
+      <!-- Sync Controls -->
+      <div class="mt-3 flex items-center gap-2">
+        <button
+          onclick={handleSyncNow}
+          disabled={syncing}
+          class="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 hover:bg-primary-200 dark:hover:bg-primary-900/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          title="Sync current tabs to workspace"
+        >
+          <svg class="w-3.5 h-3.5 {syncing ? 'animate-spin' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          {syncing ? 'Syncing...' : 'Sync Now'}
+        </button>
+      </div>
+
+      <!-- Auto-sync toggle -->
+      <div class="mt-2 flex items-center justify-between">
+        <span class="text-xs text-gray-600 dark:text-gray-400">Auto-sync tabs</span>
+        <button
+          onclick={handleToggleAutoSync}
+          class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors {$autoSyncEnabled ? 'bg-primary-600' : 'bg-gray-300 dark:bg-gray-600'}"
+          role="switch"
+          aria-checked={$autoSyncEnabled}
+          title={$autoSyncEnabled ? 'Disable auto-sync' : 'Enable auto-sync'}
+        >
+          <span class="inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform {$autoSyncEnabled ? 'translate-x-4.5' : 'translate-x-0.5'}"></span>
+        </button>
+      </div>
     </div>
   {/if}
 
