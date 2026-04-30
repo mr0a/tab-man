@@ -4,5 +4,7 @@ dist/
 *.log
 .kiro
 *.md
+!specs/**/*.md
+!.github/**/*.md
 .vscode
 .agents/
