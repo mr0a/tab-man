@@ -2,33 +2,32 @@
  * Storage Manager for Tab Manager Extension
  * 
  * Provides abstraction layer over Chrome storage API with:
- * - Space CRUD operations
- * - Collection CRUD operations with Space relationship handling
- * - Tab operations (add, remove, reorder)
- * - Settings operations (activeSpaceId, activeCollectionId, theme)
- * - Error handling for storage quota limits and sync failures
+ * - Workspace CRUD operations
+ * - Tab operations within workspaces
+ * - Settings operations (activeWorkspaceId, theme, sidebar states)
+ * - Export/import and legacy migration
  */
 
-import { createSpace, createCollection, createTab } from './data-models.js';
+import { createWorkspace, createWorkspaceTab } from './data-models.js';
+
+const DEFAULT_SETTINGS = {
+  activeWorkspaceId: null,
+  theme: 'light',
+  leftSidebarCollapsed: false,
+  rightSidebarCollapsed: false,
+  migrationComplete: false
+};
 
 /**
  * StorageManager class for managing extension data
  */
 export class StorageManager {
   constructor() {
-    // Use chrome.storage.local for large data (tabs with metadata)
-    // chrome.storage.sync has 8KB per item limit which is too small for tab collections
     this.storage = chrome.storage.local;
-    
-    // Use sync for small settings that should sync across devices
-    this.syncStorage = chrome.storage.sync;
   }
 
   /**
-   * Get data from storage
    * @private
-   * @param {string|string[]|null} keys - Keys to retrieve
-   * @returns {Promise<Object>} Storage data
    */
   async _get(keys) {
     try {
@@ -40,31 +39,22 @@ export class StorageManager {
   }
 
   /**
-   * Set data in storage
    * @private
-   * @param {Object} items - Items to store
-   * @returns {Promise<void>}
    */
   async _set(items) {
     try {
       await this.storage.set(items);
     } catch (error) {
       console.error('Storage set error:', error);
-      
-      // Check for quota exceeded error
       if (error.message && error.message.includes('QUOTA_BYTES')) {
-        throw new Error('Storage quota exceeded. Please delete some spaces or collections to free up space.');
+        throw new Error('Storage quota exceeded. Please delete some workspaces to free up space.');
       }
-      
       throw new Error(`Failed to save data to storage: ${error.message}`);
     }
   }
 
   /**
-   * Remove data from storage
    * @private
-   * @param {string|string[]} keys - Keys to remove
-   * @returns {Promise<void>}
    */
   async _remove(keys) {
     try {
@@ -75,461 +65,182 @@ export class StorageManager {
     }
   }
 
-  // ==================== SPACE OPERATIONS ====================
+  // ==================== WORKSPACE OPERATIONS ====================
 
   /**
-   * Create a new Space
-   * @param {string} name - Space name
-   * @returns {Promise<Object>} Created space object
+   * Get all workspaces
+   * @returns {Promise<Object[]>} Array of workspace objects
    */
-  async createSpace(name) {
-    const space = createSpace(name);
-    
-    const data = await this._get('spaces');
-    const spaces = data.spaces || {};
-    
-    spaces[space.id] = space;
-    
-    await this._set({ spaces });
-    
-    return space;
+  async getAllWorkspaces() {
+    const data = await this._get('workspaces');
+    const workspaces = data.workspaces || {};
+    return Object.values(workspaces);
   }
 
   /**
-   * Get a Space by ID
-   * @param {string} spaceId - Space ID
-   * @returns {Promise<Object|null>} Space object or null if not found
+   * Get a workspace by ID
+   * @param {string} id - Workspace ID
+   * @returns {Promise<Object|null>} Workspace object or null
    */
-  async getSpace(spaceId) {
-    if (!spaceId) {
-      throw new Error('Space ID is required');
+  async getWorkspace(id) {
+    if (!id) {
+      throw new Error('Workspace ID is required');
     }
-    
-    const data = await this._get('spaces');
-    const spaces = data.spaces || {};
-    
-    return spaces[spaceId] || null;
+    const data = await this._get('workspaces');
+    const workspaces = data.workspaces || {};
+    return workspaces[id] || null;
   }
 
   /**
-   * Get all Spaces
-   * @returns {Promise<Object[]>} Array of space objects
+   * Create a new workspace
+   * @param {string} name - Workspace name
+   * @param {string} [focusTopic=''] - Optional focus topic
+   * @returns {Promise<Object>} Created workspace object
    */
-  async getAllSpaces() {
-    const data = await this._get('spaces');
-    const spaces = data.spaces || {};
-    
-    return Object.values(spaces);
+  async createWorkspace(name, focusTopic = '') {
+    const workspace = createWorkspace(name, focusTopic);
+
+    const data = await this._get('workspaces');
+    const workspaces = data.workspaces || {};
+
+    workspaces[workspace.id] = workspace;
+    await this._set({ workspaces });
+
+    return workspace;
   }
 
   /**
-   * Update a Space
-   * @param {string} spaceId - Space ID
+   * Partial update of a workspace
+   * @param {string} id - Workspace ID
    * @param {Object} updates - Fields to update
-   * @returns {Promise<Object>} Updated space object
+   * @returns {Promise<Object>} Updated workspace object
    */
-  async updateSpace(spaceId, updates) {
-    if (!spaceId) {
-      throw new Error('Space ID is required');
+  async updateWorkspace(id, updates) {
+    if (!id) {
+      throw new Error('Workspace ID is required');
     }
-    
-    const data = await this._get('spaces');
-    const spaces = data.spaces || {};
-    
-    const space = spaces[spaceId];
-    if (!space) {
-      throw new Error(`Space with ID ${spaceId} not found`);
+
+    const data = await this._get('workspaces');
+    const workspaces = data.workspaces || {};
+
+    const workspace = workspaces[id];
+    if (!workspace) {
+      throw new Error(`Workspace with ID ${id} not found`);
     }
-    
-    // Update allowed fields
-    const updatedSpace = {
-      ...space,
+
+    const updatedWorkspace = {
+      ...workspace,
       ...updates,
-      id: space.id, // Prevent ID change
-      createdAt: space.createdAt, // Prevent createdAt change
+      id: workspace.id,
+      createdAt: workspace.createdAt,
       updatedAt: Date.now()
     };
-    
-    spaces[spaceId] = updatedSpace;
-    
-    await this._set({ spaces });
-    
-    return updatedSpace;
+
+    workspaces[id] = updatedWorkspace;
+    await this._set({ workspaces });
+
+    return updatedWorkspace;
   }
 
   /**
-   * Delete a Space and all its Collections
-   * @param {string} spaceId - Space ID
+   * Delete a workspace
+   * @param {string} id - Workspace ID
    * @returns {Promise<void>}
    */
-  async deleteSpace(spaceId) {
-    if (!spaceId) {
-      throw new Error('Space ID is required');
+  async deleteWorkspace(id) {
+    if (!id) {
+      throw new Error('Workspace ID is required');
     }
-    
-    const data = await this._get(['spaces', 'collections', 'settings']);
-    const spaces = data.spaces || {};
-    const collections = data.collections || {};
+
+    const data = await this._get(['workspaces', 'settings']);
+    const workspaces = data.workspaces || {};
+    const settings = data.settings || { ...DEFAULT_SETTINGS };
+
+    if (!workspaces[id]) {
+      throw new Error(`Workspace with ID ${id} not found`);
+    }
+
+    delete workspaces[id];
+
+    // Clear active workspace if it was deleted
+    if (settings.activeWorkspaceId === id) {
+      settings.activeWorkspaceId = null;
+    }
+
+    await this._set({ workspaces, settings });
+  }
+
+  // ==================== ACTIVE WORKSPACE ====================
+
+  /**
+   * Get active workspace ID
+   * @returns {Promise<string|null>} Active workspace ID or null
+   */
+  async getActiveWorkspace() {
+    const data = await this._get('settings');
     const settings = data.settings || {};
-    
-    if (!spaces[spaceId]) {
-      throw new Error(`Space with ID ${spaceId} not found`);
-    }
-    
-    // Delete all collections belonging to this space
-    const collectionIds = Object.keys(collections).filter(
-      id => collections[id].spaceId === spaceId
-    );
-    
-    collectionIds.forEach(id => {
-      delete collections[id];
-    });
-    
-    // Delete the space
-    delete spaces[spaceId];
-    
-    // Clear active space if it was deleted
-    if (settings.activeSpaceId === spaceId) {
-      settings.activeSpaceId = null;
-      settings.activeCollectionId = null;
-    }
-    
-    await this._set({ spaces, collections, settings });
-  }
-
-  // ==================== COLLECTION OPERATIONS ====================
-
-  /**
-   * Create a new Collection
-   * @param {string} spaceId - Parent space ID
-   * @param {string} name - Collection name
-   * @returns {Promise<Object>} Created collection object
-   */
-  async createCollection(spaceId, name) {
-    if (!spaceId) {
-      throw new Error('Space ID is required');
-    }
-    
-    // Verify space exists
-    const space = await this.getSpace(spaceId);
-    if (!space) {
-      throw new Error(`Space with ID ${spaceId} not found`);
-    }
-    
-    const collection = createCollection(name, spaceId);
-    
-    const data = await this._get(['collections', 'spaces']);
-    const collections = data.collections || {};
-    const spaces = data.spaces || {};
-    
-    collections[collection.id] = collection;
-    
-    // Add collection ID to space's collections array
-    if (spaces[spaceId]) {
-      spaces[spaceId].collections = spaces[spaceId].collections || [];
-      spaces[spaceId].collections.push(collection.id);
-      spaces[spaceId].updatedAt = Date.now();
-    }
-    
-    await this._set({ collections, spaces });
-    
-    return collection;
+    return settings.activeWorkspaceId || null;
   }
 
   /**
-   * Get a Collection by ID
-   * @param {string} collectionId - Collection ID
-   * @returns {Promise<Object|null>} Collection object or null if not found
-   */
-  async getCollection(collectionId) {
-    if (!collectionId) {
-      throw new Error('Collection ID is required');
-    }
-    
-    const data = await this._get('collections');
-    const collections = data.collections || {};
-    
-    return collections[collectionId] || null;
-  }
-
-  /**
-   * Get all Collections for a Space
-   * @param {string} spaceId - Space ID
-   * @returns {Promise<Object[]>} Array of collection objects
-   */
-  async getCollectionsBySpace(spaceId) {
-    if (!spaceId) {
-      throw new Error('Space ID is required');
-    }
-    
-    const data = await this._get('collections');
-    const collections = data.collections || {};
-    
-    return Object.values(collections).filter(
-      collection => collection.spaceId === spaceId
-    );
-  }
-
-  /**
-   * Update a Collection
-   * @param {string} collectionId - Collection ID
-   * @param {Object} updates - Fields to update
-   * @returns {Promise<Object>} Updated collection object
-   */
-  async updateCollection(collectionId, updates) {
-    if (!collectionId) {
-      throw new Error('Collection ID is required');
-    }
-    
-    const data = await this._get('collections');
-    const collections = data.collections || {};
-    
-    const collection = collections[collectionId];
-    if (!collection) {
-      throw new Error(`Collection with ID ${collectionId} not found`);
-    }
-    
-    // Update allowed fields
-    const updatedCollection = {
-      ...collection,
-      ...updates,
-      id: collection.id, // Prevent ID change
-      spaceId: collection.spaceId, // Prevent spaceId change
-      createdAt: collection.createdAt, // Prevent createdAt change
-      updatedAt: Date.now()
-    };
-    
-    collections[collectionId] = updatedCollection;
-    
-    await this._set({ collections });
-    
-    return updatedCollection;
-  }
-
-  /**
-   * Delete a Collection
-   * @param {string} collectionId - Collection ID
+   * Set active workspace ID and update isActive flags
+   * @param {string|null} id - Workspace ID or null to deactivate
    * @returns {Promise<void>}
    */
-  async deleteCollection(collectionId) {
-    if (!collectionId) {
-      throw new Error('Collection ID is required');
+  async setActiveWorkspace(id) {
+    const data = await this._get(['workspaces', 'settings']);
+    const workspaces = data.workspaces || {};
+    const settings = data.settings || { ...DEFAULT_SETTINGS };
+
+    // Clear isActive on all workspaces
+    for (const ws of Object.values(workspaces)) {
+      ws.isActive = false;
     }
-    
-    const data = await this._get(['collections', 'spaces', 'settings']);
-    const collections = data.collections || {};
-    const spaces = data.spaces || {};
-    const settings = data.settings || {};
-    
-    const collection = collections[collectionId];
-    if (!collection) {
-      throw new Error(`Collection with ID ${collectionId} not found`);
+
+    // Set the new active workspace
+    if (id && workspaces[id]) {
+      workspaces[id].isActive = true;
     }
-    
-    // Remove collection ID from space's collections array
-    const spaceId = collection.spaceId;
-    if (spaces[spaceId]) {
-      spaces[spaceId].collections = (spaces[spaceId].collections || []).filter(
-        id => id !== collectionId
-      );
-      spaces[spaceId].updatedAt = Date.now();
-    }
-    
-    // Delete the collection
-    delete collections[collectionId];
-    
-    // Clear active collection if it was deleted
-    if (settings.activeCollectionId === collectionId) {
-      settings.activeCollectionId = null;
-    }
-    
-    await this._set({ collections, spaces, settings });
+
+    settings.activeWorkspaceId = id;
+    await this._set({ workspaces, settings });
   }
 
   // ==================== TAB OPERATIONS ====================
 
   /**
-   * Add tabs to a Collection
-   * @param {string} collectionId - Collection ID
-   * @param {Object[]} tabs - Array of tab objects {url, title, faviconUrl}
-   * @returns {Promise<Object>} Updated collection object
+   * Replace workspace tabs array
+   * @param {string} id - Workspace ID
+   * @param {Object[]} tabs - New tabs array
+   * @returns {Promise<Object>} Updated workspace object
    */
-  async addTabsToCollection(collectionId, tabs) {
-    if (!collectionId) {
-      throw new Error('Collection ID is required');
+  async updateWorkspaceTabs(id, tabs) {
+    if (!id) {
+      throw new Error('Workspace ID is required');
     }
-    
-    if (!Array.isArray(tabs) || tabs.length === 0) {
-      throw new Error('Tabs array is required and must not be empty');
+    if (!Array.isArray(tabs)) {
+      throw new Error('Tabs must be an array');
     }
-    
-    const data = await this._get('collections');
-    const collections = data.collections || {};
-    
-    const collection = collections[collectionId];
-    if (!collection) {
-      throw new Error(`Collection with ID ${collectionId} not found`);
-    }
-    
-    // Get current max order
-    const currentTabs = collection.tabs || [];
-    const maxOrder = currentTabs.length > 0 
-      ? Math.max(...currentTabs.map(t => t.order))
-      : -1;
-    
-    // Create tab objects with incremental order
-    const newTabs = tabs.map((tab, index) => 
-      createTab(tab.url, tab.title, tab.faviconUrl, maxOrder + index + 1)
-    );
-    
-    // Add new tabs to collection
-    collection.tabs = [...currentTabs, ...newTabs];
-    collection.updatedAt = Date.now();
-    
-    collections[collectionId] = collection;
-    
-    await this._set({ collections });
-    
-    return collection;
-  }
 
-  /**
-   * Remove a tab from a Collection
-   * @param {string} collectionId - Collection ID
-   * @param {string} tabId - Tab ID
-   * @returns {Promise<Object>} Updated collection object
-   */
-  async removeTabFromCollection(collectionId, tabId) {
-    if (!collectionId) {
-      throw new Error('Collection ID is required');
-    }
-    
-    if (!tabId) {
-      throw new Error('Tab ID is required');
-    }
-    
-    const data = await this._get('collections');
-    const collections = data.collections || {};
-    
-    const collection = collections[collectionId];
-    if (!collection) {
-      throw new Error(`Collection with ID ${collectionId} not found`);
-    }
-    
-    // Remove tab from collection
-    collection.tabs = (collection.tabs || []).filter(tab => tab.id !== tabId);
-    collection.updatedAt = Date.now();
-    
-    collections[collectionId] = collection;
-    
-    await this._set({ collections });
-    
-    return collection;
-  }
+    const data = await this._get('workspaces');
+    const workspaces = data.workspaces || {};
 
-  /**
-   * Reorder tabs in a Collection
-   * @param {string} collectionId - Collection ID
-   * @param {string[]} tabIds - Array of tab IDs in new order
-   * @returns {Promise<Object>} Updated collection object
-   */
-  async reorderTabs(collectionId, tabIds) {
-    if (!collectionId) {
-      throw new Error('Collection ID is required');
+    const workspace = workspaces[id];
+    if (!workspace) {
+      throw new Error(`Workspace with ID ${id} not found`);
     }
-    
-    if (!Array.isArray(tabIds)) {
-      throw new Error('Tab IDs array is required');
-    }
-    
-    const data = await this._get('collections');
-    const collections = data.collections || {};
-    
-    const collection = collections[collectionId];
-    if (!collection) {
-      throw new Error(`Collection with ID ${collectionId} not found`);
-    }
-    
-    const currentTabs = collection.tabs || [];
-    
-    // Create a map of tab ID to tab object
-    const tabMap = new Map(currentTabs.map(tab => [tab.id, tab]));
-    
-    // Reorder tabs based on tabIds array
-    const reorderedTabs = tabIds
-      .map(id => tabMap.get(id))
-      .filter(tab => tab !== undefined)
-      .map((tab, index) => ({
-        ...tab,
-        order: index
-      }));
-    
-    collection.tabs = reorderedTabs;
-    collection.updatedAt = Date.now();
-    
-    collections[collectionId] = collection;
-    
-    await this._set({ collections });
-    
-    return collection;
+
+    workspace.tabs = tabs;
+    workspace.tabCount = tabs.length;
+    workspace.updatedAt = Date.now();
+
+    workspaces[id] = workspace;
+    await this._set({ workspaces });
+
+    return workspace;
   }
 
   // ==================== SETTINGS OPERATIONS ====================
-
-  /**
-   * Get active Space ID
-   * @returns {Promise<string|null>} Active space ID or null
-   */
-  async getActiveSpace() {
-    const data = await this._get('settings');
-    const settings = data.settings || {};
-    
-    return settings.activeSpaceId || null;
-  }
-
-  /**
-   * Set active Space ID
-   * @param {string|null} spaceId - Space ID or null
-   * @returns {Promise<void>}
-   */
-  async setActiveSpace(spaceId) {
-    const data = await this._get('settings');
-    const settings = data.settings || {};
-    
-    settings.activeSpaceId = spaceId;
-    
-    // Clear active collection when changing space
-    if (spaceId === null) {
-      settings.activeCollectionId = null;
-    }
-    
-    await this._set({ settings });
-  }
-
-  /**
-   * Get active Collection ID
-   * @returns {Promise<string|null>} Active collection ID or null
-   */
-  async getActiveCollection() {
-    const data = await this._get('settings');
-    const settings = data.settings || {};
-    
-    return settings.activeCollectionId || null;
-  }
-
-  /**
-   * Set active Collection ID
-   * @param {string|null} collectionId - Collection ID or null
-   * @returns {Promise<void>}
-   */
-  async setActiveCollection(collectionId) {
-    const data = await this._get('settings');
-    const settings = data.settings || {};
-    
-    settings.activeCollectionId = collectionId;
-    
-    await this._set({ settings });
-  }
 
   /**
    * Get theme setting
@@ -538,7 +249,6 @@ export class StorageManager {
   async getTheme() {
     const data = await this._get('settings');
     const settings = data.settings || {};
-    
     return settings.theme || 'light';
   }
 
@@ -551,23 +261,19 @@ export class StorageManager {
     if (theme !== 'light' && theme !== 'dark') {
       throw new Error('Theme must be "light" or "dark"');
     }
-    
     const data = await this._get('settings');
-    const settings = data.settings || {};
-    
+    const settings = data.settings || { ...DEFAULT_SETTINGS };
     settings.theme = theme;
-    
     await this._set({ settings });
   }
 
   /**
    * Get sidebar states
-   * @returns {Promise<Object>} Object with leftCollapsed and rightCollapsed properties
+   * @returns {Promise<Object>} { leftCollapsed, rightCollapsed }
    */
   async getSidebarStates() {
     const data = await this._get('settings');
     const settings = data.settings || {};
-    
     return {
       leftCollapsed: settings.leftSidebarCollapsed || false,
       rightCollapsed: settings.rightSidebarCollapsed || false
@@ -576,7 +282,7 @@ export class StorageManager {
 
   /**
    * Set sidebar state
-   * @param {string} side - Sidebar side ('left' or 'right')
+   * @param {string} side - 'left' or 'right'
    * @param {boolean} collapsed - Collapsed state
    * @returns {Promise<void>}
    */
@@ -584,50 +290,243 @@ export class StorageManager {
     if (side !== 'left' && side !== 'right') {
       throw new Error('Side must be "left" or "right"');
     }
-    
     if (typeof collapsed !== 'boolean') {
       throw new Error('Collapsed must be a boolean');
     }
-    
+
     const data = await this._get('settings');
-    const settings = data.settings || {};
-    
+    const settings = data.settings || { ...DEFAULT_SETTINGS };
+
     if (side === 'left') {
       settings.leftSidebarCollapsed = collapsed;
-    } else if (side === 'right') {
+    } else {
       settings.rightSidebarCollapsed = collapsed;
     }
-    
+
     await this._set({ settings });
   }
+
+  // ==================== EXPORT / IMPORT ====================
+
+  /**
+   * Export all workspace data as JSON string
+   * @returns {Promise<string>} JSON string
+   */
+  async exportData() {
+    const data = await this._get(['workspaces', 'settings']);
+    const exportPayload = {
+      version: 2,
+      type: 'TabManagerExport',
+      workspaces: data.workspaces || {},
+      settings: data.settings || { ...DEFAULT_SETTINGS }
+    };
+    return JSON.stringify(exportPayload, null, 2);
+  }
+
+  /**
+   * Import workspace data from JSON string, merging by workspace name
+   * @param {string} jsonString - JSON string to import
+   * @returns {Promise<Object>} Import statistics { workspaces, tabs }
+   */
+  async importData(jsonString) {
+    let parsed;
+    try {
+      parsed = JSON.parse(jsonString);
+    } catch (e) {
+      throw new Error('Invalid JSON format.');
+    }
+
+    if (parsed.type !== 'TabManagerExport') {
+      throw new Error('Invalid Tab Manager export file.');
+    }
+
+    const stats = { workspaces: 0, tabs: 0 };
+
+    // Handle v2 workspace-based format
+    if (parsed.version === 2 && parsed.workspaces) {
+      const existingData = await this._get('workspaces');
+      const existingWorkspaces = existingData.workspaces || {};
+      const existingByName = {};
+      for (const ws of Object.values(existingWorkspaces)) {
+        existingByName[ws.name] = ws;
+      }
+
+      for (const importWs of Object.values(parsed.workspaces)) {
+        if (!importWs.name) continue;
+
+        const existing = existingByName[importWs.name];
+        if (!existing) {
+          // New workspace — add directly
+          const ws = createWorkspace(importWs.name, importWs.focusTopic || '');
+          const importTabs = (importWs.tabs || []).map((t, i) =>
+            createWorkspaceTab(t.url, t.title, t.faviconUrl || '', i)
+          );
+          ws.tabs = importTabs;
+          ws.tabCount = importTabs.length;
+          existingWorkspaces[ws.id] = ws;
+          stats.workspaces++;
+          stats.tabs += importTabs.length;
+        } else {
+          // Merge tabs by URL
+          const existingUrls = new Set((existing.tabs || []).map(t => t.url));
+          const newTabs = [];
+          for (const tab of (importWs.tabs || [])) {
+            if (tab.url && !existingUrls.has(tab.url)) {
+              newTabs.push(createWorkspaceTab(
+                tab.url, tab.title, tab.faviconUrl || '', existing.tabs.length + newTabs.length
+              ));
+              existingUrls.add(tab.url);
+              stats.tabs++;
+            }
+          }
+          if (newTabs.length > 0) {
+            existing.tabs = [...(existing.tabs || []), ...newTabs];
+            existing.tabCount = existing.tabs.length;
+            existing.updatedAt = Date.now();
+          }
+        }
+      }
+
+      await this._set({ workspaces: existingWorkspaces });
+      return stats;
+    }
+
+    // Handle v1 legacy space/collection format
+    if (Array.isArray(parsed.spaces)) {
+      const existingWorkspaces = (await this._get('workspaces')).workspaces || {};
+      const existingByName = {};
+      for (const ws of Object.values(existingWorkspaces)) {
+        existingByName[ws.name] = ws;
+      }
+
+      for (const importSpace of parsed.spaces) {
+        if (!importSpace.name) continue;
+        const collections = Array.isArray(importSpace.collections) ? importSpace.collections : [];
+
+        if (collections.length === 0) {
+          if (!existingByName[importSpace.name]) {
+            const ws = createWorkspace(importSpace.name);
+            existingWorkspaces[ws.id] = ws;
+            existingByName[ws.name] = ws;
+            stats.workspaces++;
+          }
+          continue;
+        }
+
+        for (const col of collections) {
+          if (!col.name) continue;
+          const wsName = `${importSpace.name} / ${col.name}`;
+          const existing = existingByName[wsName];
+
+          if (!existing) {
+            const ws = createWorkspace(wsName);
+            const tabs = (col.tabs || []).filter(t => t.url).map((t, i) =>
+              createWorkspaceTab(t.url, t.title || t.url, t.faviconUrl || '', i)
+            );
+            ws.tabs = tabs;
+            ws.tabCount = tabs.length;
+            existingWorkspaces[ws.id] = ws;
+            existingByName[wsName] = ws;
+            stats.workspaces++;
+            stats.tabs += tabs.length;
+          } else {
+            const existingUrls = new Set((existing.tabs || []).map(t => t.url));
+            const newTabs = [];
+            for (const tab of (col.tabs || [])) {
+              if (tab.url && !existingUrls.has(tab.url)) {
+                newTabs.push(createWorkspaceTab(
+                  tab.url, tab.title || tab.url, tab.faviconUrl || '',
+                  existing.tabs.length + newTabs.length
+                ));
+                existingUrls.add(tab.url);
+                stats.tabs++;
+              }
+            }
+            if (newTabs.length > 0) {
+              existing.tabs = [...(existing.tabs || []), ...newTabs];
+              existing.tabCount = existing.tabs.length;
+              existing.updatedAt = Date.now();
+            }
+          }
+        }
+      }
+
+      await this._set({ workspaces: existingWorkspaces });
+      return stats;
+    }
+
+    throw new Error('Invalid Tab Manager export file.');
+  }
+
+  // ==================== MIGRATION ====================
+
+  /**
+   * One-time migration from legacy spaces+collections to workspaces
+   * @returns {Promise<void>}
+   */
+  async migrateFromLegacy() {
+    const data = await this._get(['spaces', 'collections', 'settings', 'workspaces']);
+    const settings = data.settings || { ...DEFAULT_SETTINGS };
+
+    // Skip if already migrated
+    if (settings.migrationComplete) {
+      return;
+    }
+
+    const spaces = data.spaces || {};
+    const collections = data.collections || {};
+    const workspaces = data.workspaces || {};
+
+    for (const space of Object.values(spaces)) {
+      const spaceCollectionIds = space.collections || [];
+      const spaceCollections = spaceCollectionIds
+        .map(cid => collections[cid])
+        .filter(Boolean);
+
+      if (spaceCollections.length === 0) {
+        // Space with no collections → empty workspace
+        const ws = createWorkspace(space.name);
+        workspaces[ws.id] = ws;
+      } else {
+        for (const col of spaceCollections) {
+          const wsName = `${space.name} / ${col.name}`;
+          const ws = createWorkspace(wsName);
+          const tabs = (col.tabs || []).filter(t => t.url).map((t, i) =>
+            createWorkspaceTab(t.url, t.title || t.url, t.faviconUrl || '', i)
+          );
+          ws.tabs = tabs;
+          ws.tabCount = tabs.length;
+          workspaces[ws.id] = ws;
+        }
+      }
+    }
+
+    settings.migrationComplete = true;
+    settings.activeWorkspaceId = null;
+
+    await this._set({ workspaces, settings });
+    await this._remove(['spaces', 'collections']);
+  }
+
+  // ==================== INITIALIZATION ====================
 
   /**
    * Initialize storage with default structure
    * @returns {Promise<void>}
    */
   async initialize() {
-    const data = await this._get(['spaces', 'collections', 'settings']);
-    
+    const data = await this._get(['workspaces', 'settings']);
+
     const updates = {};
-    
-    if (!data.spaces) {
-      updates.spaces = {};
+
+    if (!data.workspaces) {
+      updates.workspaces = {};
     }
-    
-    if (!data.collections) {
-      updates.collections = {};
-    }
-    
+
     if (!data.settings) {
-      updates.settings = {
-        activeSpaceId: null,
-        activeCollectionId: null,
-        theme: 'light',
-        leftSidebarCollapsed: false,
-        rightSidebarCollapsed: false
-      };
+      updates.settings = { ...DEFAULT_SETTINGS };
     }
-    
+
     if (Object.keys(updates).length > 0) {
       await this._set(updates);
     }

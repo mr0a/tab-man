@@ -1,11 +1,9 @@
 /**
  * Data Models and Validation for Tab Manager Extension
  * 
- * This module provides:
- * - Data model interfaces for Space, Collection, and Tab
- * - UUID generation utility
- * - Validation functions for names and URLs
- * - Factory functions for creating model instances
+ * Workspace-based data models for Focused Workspaces feature.
+ * - Workspace: a focused collection of tabs around a topic
+ * - WorkspaceTab: a saved tab within a workspace
  */
 
 /**
@@ -21,48 +19,46 @@ export function generateUUID() {
 }
 
 /**
- * Validate Space name
- * @param {string} name - Space name to validate
+ * Validate Workspace name
+ * @param {string} name - Workspace name to validate
  * @returns {{valid: boolean, error?: string}} Validation result
  */
-export function validateSpaceName(name) {
+export function validateWorkspaceName(name) {
   if (!name || typeof name !== 'string') {
-    return { valid: false, error: 'Space name is required' };
+    return { valid: false, error: 'Workspace name is required' };
   }
-  
+
   const trimmed = name.trim();
-  
+
   if (trimmed.length === 0) {
-    return { valid: false, error: 'Space name cannot be empty' };
+    return { valid: false, error: 'Workspace name cannot be empty' };
   }
-  
+
   if (trimmed.length > 100) {
-    return { valid: false, error: 'Space name must be 100 characters or less' };
+    return { valid: false, error: 'Workspace name must be 100 characters or less' };
   }
-  
+
   return { valid: true };
 }
 
 /**
- * Validate Collection name
- * @param {string} name - Collection name to validate
+ * Validate focus topic (optional field)
+ * @param {string} topic - Focus topic to validate
  * @returns {{valid: boolean, error?: string}} Validation result
  */
-export function validateCollectionName(name) {
-  if (!name || typeof name !== 'string') {
-    return { valid: false, error: 'Collection name is required' };
+export function validateFocusTopic(topic) {
+  if (topic === undefined || topic === null || topic === '') {
+    return { valid: true };
   }
-  
-  const trimmed = name.trim();
-  
-  if (trimmed.length === 0) {
-    return { valid: false, error: 'Collection name cannot be empty' };
+
+  if (typeof topic !== 'string') {
+    return { valid: false, error: 'Focus topic must be a string' };
   }
-  
-  if (trimmed.length > 100) {
-    return { valid: false, error: 'Collection name must be 100 characters or less' };
+
+  if (topic.length > 500) {
+    return { valid: false, error: 'Focus topic must be 500 characters or less' };
   }
-  
+
   return { valid: true };
 }
 
@@ -75,23 +71,21 @@ export function validateTabURL(url) {
   if (!url || typeof url !== 'string') {
     return { valid: false, error: 'URL is required' };
   }
-  
+
   const trimmed = url.trim();
-  
+
   if (trimmed.length === 0) {
     return { valid: false, error: 'URL cannot be empty' };
   }
-  
-  // Check for valid URL format
+
   try {
     const urlObj = new URL(trimmed);
-    
-    // Allow http, https, and chrome extension protocols
-    const validProtocols = ['http:', 'https:', 'chrome:', 'chrome-extension:'];
-    if (!validProtocols.includes(urlObj.protocol)) {
-      return { valid: false, error: 'URL must use http, https, chrome, or chrome-extension protocol' };
+
+    const allowedProtocols = ['http:', 'https:', 'file:'];
+    if (!allowedProtocols.includes(urlObj.protocol)) {
+      return { valid: false, error: 'URL must use http, https, or file protocol' };
     }
-    
+
     return { valid: true };
   } catch (e) {
     return { valid: false, error: 'Invalid URL format' };
@@ -99,79 +93,60 @@ export function validateTabURL(url) {
 }
 
 /**
- * Create a new Space object
- * @param {string} name - Space name
- * @returns {Object} Space object
+ * Create a new Workspace object
+ * @param {string} name - Workspace name
+ * @param {string} [focusTopic=''] - Optional focus topic
+ * @returns {Object} Workspace object
  */
-export function createSpace(name) {
-  const validation = validateSpaceName(name);
-  if (!validation.valid) {
-    throw new Error(validation.error);
+export function createWorkspace(name, focusTopic = '') {
+  const nameValidation = validateWorkspaceName(name);
+  if (!nameValidation.valid) {
+    throw new Error(nameValidation.error);
   }
-  
+
+  const topicValidation = validateFocusTopic(focusTopic);
+  if (!topicValidation.valid) {
+    throw new Error(topicValidation.error);
+  }
+
   const now = Date.now();
-  
+
   return {
     id: generateUUID(),
     name: name.trim(),
+    focusTopic: (focusTopic || '').trim(),
+    tabs: [],
+    isActive: false,
     createdAt: now,
     updatedAt: now,
-    collections: []
+    tabCount: 0
   };
 }
 
 /**
- * Create a new Collection object
- * @param {string} name - Collection name
- * @param {string} spaceId - Parent space ID
- * @returns {Object} Collection object
- */
-export function createCollection(name, spaceId) {
-  const validation = validateCollectionName(name);
-  if (!validation.valid) {
-    throw new Error(validation.error);
-  }
-  
-  if (!spaceId || typeof spaceId !== 'string') {
-    throw new Error('Space ID is required');
-  }
-  
-  const now = Date.now();
-  
-  return {
-    id: generateUUID(),
-    name: name.trim(),
-    spaceId: spaceId,
-    createdAt: now,
-    updatedAt: now,
-    tabs: []
-  };
-}
-
-/**
- * Create a new Tab object
+ * Create a new WorkspaceTab object
  * @param {string} url - Tab URL
  * @param {string} title - Tab title
- * @param {string} faviconUrl - Favicon URL (optional)
- * @param {number} order - Tab order in collection (optional)
- * @returns {Object} Tab object
+ * @param {string} [faviconUrl=''] - Favicon URL
+ * @param {number} [order=0] - Tab order in workspace
+ * @returns {Object} WorkspaceTab object
  */
-export function createTab(url, title, faviconUrl = '', order = 0) {
+export function createWorkspaceTab(url, title, faviconUrl = '', order = 0) {
   const validation = validateTabURL(url);
   if (!validation.valid) {
     throw new Error(validation.error);
   }
-  
+
   if (!title || typeof title !== 'string') {
     throw new Error('Tab title is required');
   }
-  
+
   return {
     id: generateUUID(),
     url: url.trim(),
     title: title.trim(),
     faviconUrl: faviconUrl || '',
-    savedAt: Date.now(),
-    order: order
+    order: order,
+    savedAt: Date.now()
   };
 }

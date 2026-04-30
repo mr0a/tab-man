@@ -8,7 +8,7 @@
  * - Error handling for permissions and invalid URLs
  */
 
-import { createTab, validateTabURL } from './data-models.js';
+import { createWorkspaceTab, validateTabURL } from './data-models.js';
 
 /**
  * TabManager class for handling browser tab operations
@@ -85,7 +85,7 @@ export class TabManager {
 
         // Create tab object with order preserved
         try {
-          const tabObj = createTab(
+          const tabObj = createWorkspaceTab(
             tab.url,
             tab.title || 'Untitled',
             tab.favIconUrl || '',

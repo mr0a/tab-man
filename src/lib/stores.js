@@ -1,11 +1,7 @@
 /**
  * Svelte Stores for Tab Manager Extension
  * 
- * This module provides:
- * - Writable stores for reactive state management
- * - Derived stores for computed values
- * - Store action functions for data operations
- * - Integration with StorageManager and TabManager
+ * Workspace-based reactive stores and action functions.
  */
 
 import { writable, derived, get } from 'svelte/store';
@@ -14,72 +10,45 @@ import { TabManager } from './tab-manager.js';
 
 // ==================== WRITABLE STORES ====================
 
-/**
- * Store for all spaces
- * @type {import('svelte/store').Writable<Array>}
- */
-export const spaces = writable([]);
+/** All workspaces */
+export const workspaces = writable([]);
 
-/**
- * Store for all collections
- * @type {import('svelte/store').Writable<Array>}
- */
-export const collections = writable([]);
+/** Active workspace ID */
+export const activeWorkspaceId = writable(null);
 
-/**
- * Store for active space ID
- * @type {import('svelte/store').Writable<string|null>}
- */
-export const activeSpaceId = writable(null);
-
-/**
- * Store for active collection ID
- * @type {import('svelte/store').Writable<string|null>}
- */
-export const activeCollectionId = writable(null);
-
-/**
- * Store for current tabs (tabs being viewed/managed)
- * @type {import('svelte/store').Writable<Array>}
- */
+/** Current tabs (from active workspace) */
 export const currentTabs = writable([]);
 
-/**
- * Store for theme setting
- * @type {import('svelte/store').Writable<string>}
- */
+/** Theme setting */
 export const theme = writable('light');
 
-/**
- * Store for left sidebar collapsed state
- * @type {import('svelte/store').Writable<boolean>}
- */
+/** Left sidebar collapsed state */
 export const leftSidebarCollapsed = writable(false);
 
-/**
- * Store for right sidebar collapsed state
- * @type {import('svelte/store').Writable<boolean>}
- */
+/** Right sidebar collapsed state */
 export const rightSidebarCollapsed = writable(false);
+
+// Legacy aliases for components that still reference the old names
+export const spaces = workspaces;
+export const activeSpaceId = activeWorkspaceId;
+export const collections = writable([]);
+export const activeCollectionId = writable(null);
 
 // ==================== DERIVED STORES ====================
 
-/**
- * Derived store for the active space object
- * @type {import('svelte/store').Readable<Object|null>}
- */
-export const activeSpace = derived(
-  [spaces, activeSpaceId],
-  ([$spaces, $activeSpaceId]) => {
-    if (!$activeSpaceId) return null;
-    return $spaces.find(s => s.id === $activeSpaceId) || null;
+/** Active workspace object */
+export const activeWorkspace = derived(
+  [workspaces, activeWorkspaceId],
+  ([$workspaces, $activeWorkspaceId]) => {
+    if (!$activeWorkspaceId) return null;
+    return $workspaces.find(w => w.id === $activeWorkspaceId) || null;
   }
 );
 
-/**
- * Derived store for the active collection object
- * @type {import('svelte/store').Readable<Object|null>}
- */
+// Legacy alias
+export const activeSpace = activeWorkspace;
+
+// Legacy derived stores (no-ops for compatibility)
 export const activeCollection = derived(
   [collections, activeCollectionId],
   ([$collections, $activeCollectionId]) => {
@@ -88,21 +57,16 @@ export const activeCollection = derived(
   }
 );
 
-/**
- * Derived store for collections belonging to the active space
- * @type {import('svelte/store').Readable<Array>}
- */
 export const activeCollections = derived(
-  [collections, activeSpaceId],
-  ([$collections, $activeSpaceId]) => {
-    if (!$activeSpaceId) return [];
-    return $collections.filter(c => c.spaceId === $activeSpaceId);
+  [collections, activeWorkspaceId],
+  ([$collections, $activeWorkspaceId]) => {
+    if (!$activeWorkspaceId) return [];
+    return $collections.filter(c => c.spaceId === $activeWorkspaceId);
   }
 );
 
 // ==================== STORE ACTION FUNCTIONS ====================
 
-// Create singleton instances
 const storageManager = new StorageManager();
 const tabManager = new TabManager();
 
@@ -110,15 +74,12 @@ const tabManager = new TabManager();
 
 /**
  * Load all data from storage
- * @returns {Promise<void>}
  */
 export async function loadAllData() {
   try {
     await Promise.all([
-      loadSpaces(),
-      loadCollections(),
-      loadActiveSpace(),
-      loadActiveCollection(),
+      loadWorkspaces(),
+      loadActiveWorkspace(),
       loadTheme(),
       loadSidebarStates()
     ]);
@@ -128,83 +89,42 @@ export async function loadAllData() {
   }
 }
 
-/**
- * Load spaces from storage
- * @returns {Promise<void>}
- */
-export async function loadSpaces() {
+export async function loadWorkspaces() {
   try {
-    const allSpaces = await storageManager.getAllSpaces();
-    spaces.set(allSpaces);
+    const allWorkspaces = await storageManager.getAllWorkspaces();
+    workspaces.set(allWorkspaces);
   } catch (error) {
-    console.error('Failed to load spaces:', error);
+    console.error('Failed to load workspaces:', error);
     throw error;
   }
 }
 
-/**
- * Load collections from storage
- * @returns {Promise<void>}
- */
-export async function loadCollections() {
+export async function loadActiveWorkspace() {
   try {
-    // Get all collections by fetching storage directly
-    const data = await storageManager._get('collections');
-    const collectionsObj = data.collections || {};
-    const allCollections = Object.values(collectionsObj);
-    collections.set(allCollections);
+    const wsId = await storageManager.getActiveWorkspace();
+    activeWorkspaceId.set(wsId);
+    if (wsId) {
+      const ws = await storageManager.getWorkspace(wsId);
+      if (ws) {
+        currentTabs.set(ws.tabs || []);
+      }
+    }
   } catch (error) {
-    console.error('Failed to load collections:', error);
+    console.error('Failed to load active workspace:', error);
     throw error;
   }
 }
 
-/**
- * Load active space ID from storage
- * @returns {Promise<void>}
- */
-export async function loadActiveSpace() {
-  try {
-    const spaceId = await storageManager.getActiveSpace();
-    activeSpaceId.set(spaceId);
-  } catch (error) {
-    console.error('Failed to load active space:', error);
-    throw error;
-  }
-}
-
-/**
- * Load active collection ID from storage
- * @returns {Promise<void>}
- */
-export async function loadActiveCollection() {
-  try {
-    const collectionId = await storageManager.getActiveCollection();
-    activeCollectionId.set(collectionId);
-  } catch (error) {
-    console.error('Failed to load active collection:', error);
-    throw error;
-  }
-}
-
-/**
- * Load theme from storage
- * @returns {Promise<void>}
- */
 export async function loadTheme() {
   try {
     const savedTheme = await storageManager.getTheme();
-    theme.set(savedTheme || 'light'); // Default to 'light' if not set
+    theme.set(savedTheme || 'light');
   } catch (error) {
     console.error('Failed to load theme:', error);
-    theme.set('light'); // Fallback to light theme on error
+    theme.set('light');
   }
 }
 
-/**
- * Load sidebar states from storage
- * @returns {Promise<void>}
- */
 export async function loadSidebarStates() {
   try {
     const states = await storageManager.getSidebarStates();
@@ -212,262 +132,125 @@ export async function loadSidebarStates() {
     rightSidebarCollapsed.set(states.rightCollapsed);
   } catch (error) {
     console.error('Failed to load sidebar states:', error);
-    // Fallback to default states (both expanded)
     leftSidebarCollapsed.set(false);
     rightSidebarCollapsed.set(false);
   }
 }
 
-// -------------------- SPACE ACTIONS --------------------
+// -------------------- WORKSPACE ACTIONS --------------------
 
 /**
- * Create a new space
- * @param {string} name - Space name
- * @returns {Promise<Object>} Created space object
+ * Create a new workspace
  */
-export async function createSpace(name) {
+export async function createWorkspace(name, focusTopic = '') {
   try {
-    const newSpace = await storageManager.createSpace(name);
-    spaces.update(s => [...s, newSpace]);
-    
-    // Set as active space if it's the first one
-    const currentSpaces = get(spaces);
-    if (currentSpaces.length === 1) {
-      await setActiveSpace(newSpace.id);
+    const newWorkspace = await storageManager.createWorkspace(name, focusTopic);
+    workspaces.update(w => [...w, newWorkspace]);
+
+    // Set as active if it's the first one
+    const current = get(workspaces);
+    if (current.length === 1) {
+      await setActiveWorkspace(newWorkspace.id);
     }
-    
-    return newSpace;
+
+    return newWorkspace;
   } catch (error) {
-    console.error('Failed to create space:', error);
+    console.error('Failed to create workspace:', error);
     throw error;
   }
 }
 
+// Legacy alias
+export const createSpace = createWorkspace;
+
 /**
- * Update a space
- * @param {string} spaceId - Space ID
- * @param {Object} updates - Fields to update
- * @returns {Promise<Object>} Updated space object
+ * Update a workspace
  */
-export async function updateSpace(spaceId, updates) {
+export async function updateWorkspace(id, updates) {
   try {
-    const updatedSpace = await storageManager.updateSpace(spaceId, updates);
-    spaces.update(s => s.map(space => 
-      space.id === spaceId ? updatedSpace : space
-    ));
-    return updatedSpace;
+    const updated = await storageManager.updateWorkspace(id, updates);
+    workspaces.update(w => w.map(ws => ws.id === id ? updated : ws));
+    return updated;
   } catch (error) {
-    console.error('Failed to update space:', error);
+    console.error('Failed to update workspace:', error);
     throw error;
   }
 }
 
+// Legacy alias
+export const updateSpace = updateWorkspace;
+
 /**
- * Delete a space
- * @param {string} spaceId - Space ID
- * @returns {Promise<void>}
+ * Delete a workspace
  */
-export async function deleteSpace(spaceId) {
+export async function deleteWorkspace(id) {
   try {
-    await storageManager.deleteSpace(spaceId);
-    
-    // Update stores
-    spaces.update(s => s.filter(space => space.id !== spaceId));
-    collections.update(c => c.filter(col => col.spaceId !== spaceId));
-    
-    // Clear active space if it was deleted
-    const currentActiveSpaceId = get(activeSpaceId);
-    if (currentActiveSpaceId === spaceId) {
-      activeSpaceId.set(null);
-      activeCollectionId.set(null);
+    await storageManager.deleteWorkspace(id);
+    workspaces.update(w => w.filter(ws => ws.id !== id));
+
+    const currentActiveId = get(activeWorkspaceId);
+    if (currentActiveId === id) {
+      activeWorkspaceId.set(null);
+      currentTabs.set([]);
     }
   } catch (error) {
-    console.error('Failed to delete space:', error);
+    console.error('Failed to delete workspace:', error);
     throw error;
   }
 }
 
-/**
- * Set active space
- * @param {string|null} spaceId - Space ID or null
- * @returns {Promise<void>}
- */
-export async function setActiveSpace(spaceId) {
-  try {
-    await storageManager.setActiveSpace(spaceId);
-    activeSpaceId.set(spaceId);
-    
-    // Clear active collection when changing space
-    activeCollectionId.set(null);
-  } catch (error) {
-    console.error('Failed to set active space:', error);
-    throw error;
-  }
-}
-
-// -------------------- COLLECTION ACTIONS --------------------
+// Legacy alias
+export const deleteSpace = deleteWorkspace;
 
 /**
- * Create a new collection
- * @param {string} spaceId - Parent space ID
- * @param {string} name - Collection name
- * @returns {Promise<Object>} Created collection object
+ * Set active workspace
  */
-export async function createCollection(spaceId, name) {
+export async function setActiveWorkspace(id) {
   try {
-    const newCollection = await storageManager.createCollection(spaceId, name);
-    collections.update(c => [...c, newCollection]);
-    
-    // Update the space's collections array in the store
-    spaces.update(s => s.map(space => {
-      if (space.id === spaceId) {
-        return {
-          ...space,
-          collections: [...(space.collections || []), newCollection.id],
-          updatedAt: Date.now()
-        };
-      }
-      return space;
-    }));
-    
-    // Set as active collection if it's the first one in the active space
-    const currentActiveSpaceId = get(activeSpaceId);
-    if (currentActiveSpaceId === spaceId) {
-      const activeColls = get(activeCollections);
-      if (activeColls.length === 1) {
-        await setActiveCollection(newCollection.id);
-      }
-    }
-    
-    return newCollection;
-  } catch (error) {
-    console.error('Failed to create collection:', error);
-    throw error;
-  }
-}
+    await storageManager.setActiveWorkspace(id);
+    activeWorkspaceId.set(id);
 
-/**
- * Update a collection
- * @param {string} collectionId - Collection ID
- * @param {Object} updates - Fields to update
- * @returns {Promise<Object>} Updated collection object
- */
-export async function updateCollection(collectionId, updates) {
-  try {
-    const updatedCollection = await storageManager.updateCollection(collectionId, updates);
-    collections.update(c => c.map(col => 
-      col.id === collectionId ? updatedCollection : col
-    ));
-    return updatedCollection;
-  } catch (error) {
-    console.error('Failed to update collection:', error);
-    throw error;
-  }
-}
-
-/**
- * Delete a collection
- * @param {string} collectionId - Collection ID
- * @returns {Promise<void>}
- */
-export async function deleteCollection(collectionId) {
-  try {
-    // Get the collection to find its space
-    const collection = get(collections).find(c => c.id === collectionId);
-    if (!collection) {
-      throw new Error('Collection not found');
-    }
-    
-    await storageManager.deleteCollection(collectionId);
-    
-    // Update stores
-    collections.update(c => c.filter(col => col.id !== collectionId));
-    
-    // Update the space's collections array in the store
-    spaces.update(s => s.map(space => {
-      if (space.id === collection.spaceId) {
-        return {
-          ...space,
-          collections: (space.collections || []).filter(id => id !== collectionId),
-          updatedAt: Date.now()
-        };
-      }
-      return space;
-    }));
-    
-    // Clear active collection if it was deleted
-    const currentActiveCollectionId = get(activeCollectionId);
-    if (currentActiveCollectionId === collectionId) {
-      activeCollectionId.set(null);
-    }
-  } catch (error) {
-    console.error('Failed to delete collection:', error);
-    throw error;
-  }
-}
-
-/**
- * Set active collection
- * @param {string|null} collectionId - Collection ID or null
- * @returns {Promise<void>}
- */
-export async function setActiveCollection(collectionId) {
-  try {
-    await storageManager.setActiveCollection(collectionId);
-    activeCollectionId.set(collectionId);
-    
-    // Load tabs for the active collection
-    if (collectionId) {
-      const collection = get(collections).find(c => c.id === collectionId);
-      if (collection) {
-        currentTabs.set(collection.tabs || []);
-      }
+    if (id) {
+      const ws = get(workspaces).find(w => w.id === id);
+      currentTabs.set(ws ? ws.tabs || [] : []);
     } else {
       currentTabs.set([]);
     }
   } catch (error) {
-    console.error('Failed to set active collection:', error);
+    console.error('Failed to set active workspace:', error);
     throw error;
   }
 }
 
+// Legacy alias
+export const setActiveSpace = setActiveWorkspace;
+
 // -------------------- TAB ACTIONS --------------------
 
 /**
- * Save current browser tabs to the active collection
- * @param {Object} options - Options for tab capture
- * @returns {Promise<Object>} Result object with saved tabs
+ * Save current browser tabs to active workspace
  */
 export async function saveCurrentTabs(options = {}) {
   try {
-    const collectionId = get(activeCollectionId);
-    if (!collectionId) {
-      throw new Error('No active collection selected');
+    const wsId = get(activeWorkspaceId);
+    if (!wsId) {
+      throw new Error('No active workspace selected');
     }
-    
-    // Capture current tabs from browser
+
     const tabs = await tabManager.getCurrentTabs(options);
-    
     if (tabs.length === 0) {
       throw new Error('No tabs to save');
     }
-    
-    // Add tabs to collection
-    const updatedCollection = await storageManager.addTabsToCollection(collectionId, tabs);
-    
-    // Update collections store
-    collections.update(c => c.map(col => 
-      col.id === collectionId ? updatedCollection : col
-    ));
-    
-    // Update current tabs
-    currentTabs.set(updatedCollection.tabs || []);
-    
-    return {
-      success: true,
-      count: tabs.length,
-      tabs: updatedCollection.tabs
-    };
+
+    const ws = await storageManager.getWorkspace(wsId);
+    const existingTabs = ws ? ws.tabs || [] : [];
+    const allTabs = [...existingTabs, ...tabs];
+
+    const updated = await storageManager.updateWorkspaceTabs(wsId, allTabs);
+    workspaces.update(w => w.map(workspace => workspace.id === wsId ? updated : workspace));
+    currentTabs.set(updated.tabs || []);
+
+    return { success: true, count: tabs.length, tabs: updated.tabs };
   } catch (error) {
     console.error('Failed to save current tabs:', error);
     throw error;
@@ -475,26 +258,21 @@ export async function saveCurrentTabs(options = {}) {
 }
 
 /**
- * Restore tabs from the active collection
- * @param {Object} options - Options for tab restoration
- * @returns {Promise<Object>} Result object with restoration details
+ * Restore tabs from active workspace
  */
 export async function restoreTabs(options = {}) {
   try {
-    const collectionId = get(activeCollectionId);
-    if (!collectionId) {
-      throw new Error('No active collection selected');
+    const wsId = get(activeWorkspaceId);
+    if (!wsId) {
+      throw new Error('No active workspace selected');
     }
-    
-    const collection = get(collections).find(c => c.id === collectionId);
-    if (!collection || !collection.tabs || collection.tabs.length === 0) {
+
+    const ws = get(workspaces).find(w => w.id === wsId);
+    if (!ws || !ws.tabs || ws.tabs.length === 0) {
       throw new Error('No tabs to restore');
     }
-    
-    // Restore tabs in browser
-    const result = await tabManager.restoreTabs(collection.tabs, options);
-    
-    return result;
+
+    return await tabManager.restoreTabs(ws.tabs, options);
   } catch (error) {
     console.error('Failed to restore tabs:', error);
     throw error;
@@ -502,108 +280,36 @@ export async function restoreTabs(options = {}) {
 }
 
 /**
- * Add a tab from Chrome to the active collection
- * @param {Object} chromeTab - Chrome tab object
- * @returns {Promise<void>}
- */
-export async function addTabToCollection(chromeTab) {
-  try {
-    const collectionId = get(activeCollectionId);
-    if (!collectionId) {
-      throw new Error('No active collection selected');
-    }
-    
-    // Create tab data model from Chrome tab
-    const tabData = {
-      url: chromeTab.url,
-      title: chromeTab.title,
-      favIconUrl: chromeTab.favIconUrl
-    };
-    
-    // Add to storage
-    const updatedCollection = await storageManager.addTabsToCollection(collectionId, [tabData]);
-    
-    // Update collections store
-    collections.update(c => c.map(col => 
-      col.id === collectionId ? updatedCollection : col
-    ));
-    
-    // Update current tabs
-    currentTabs.set(updatedCollection.tabs || []);
-  } catch (error) {
-    console.error('Failed to add tab to collection:', error);
-    throw error;
-  }
-}
-
-/**
- * Remove a tab from the active collection
- * @param {string} tabId - Tab ID to remove
- * @returns {Promise<void>}
+ * Remove a tab from the active workspace
  */
 export async function removeTab(tabId) {
   try {
-    const collectionId = get(activeCollectionId);
-    if (!collectionId) {
-      throw new Error('No active collection selected');
+    const wsId = get(activeWorkspaceId);
+    if (!wsId) {
+      throw new Error('No active workspace selected');
     }
-    
-    const updatedCollection = await storageManager.removeTabFromCollection(collectionId, tabId);
-    
-    // Update collections store
-    collections.update(c => c.map(col => 
-      col.id === collectionId ? updatedCollection : col
-    ));
-    
-    // Update current tabs
-    currentTabs.set(updatedCollection.tabs || []);
+
+    const ws = get(workspaces).find(w => w.id === wsId);
+    if (!ws) throw new Error('Workspace not found');
+
+    const newTabs = (ws.tabs || []).filter(t => t.id !== tabId);
+    const updated = await storageManager.updateWorkspaceTabs(wsId, newTabs);
+    workspaces.update(w => w.map(workspace => workspace.id === wsId ? updated : workspace));
+    currentTabs.set(updated.tabs || []);
   } catch (error) {
     console.error('Failed to remove tab:', error);
     throw error;
   }
 }
 
-/**
- * Reorder tabs in the active collection
- * @param {string[]} tabIds - Array of tab IDs in new order
- * @returns {Promise<void>}
- */
-export async function reorderTabs(tabIds) {
-  try {
-    const collectionId = get(activeCollectionId);
-    if (!collectionId) {
-      throw new Error('No active collection selected');
-    }
-    
-    const updatedCollection = await storageManager.reorderTabs(collectionId, tabIds);
-    
-    // Update collections store
-    collections.update(c => c.map(col => 
-      col.id === collectionId ? updatedCollection : col
-    ));
-    
-    // Update current tabs
-    currentTabs.set(updatedCollection.tabs || []);
-  } catch (error) {
-    console.error('Failed to reorder tabs:', error);
-    throw error;
-  }
-}
-
 // -------------------- THEME ACTIONS --------------------
 
-/**
- * Toggle theme between light and dark
- * @returns {Promise<string>} New theme value
- */
 export async function toggleTheme() {
   try {
     const currentTheme = get(theme);
     const newTheme = currentTheme === 'light' ? 'dark' : 'light';
-    
     await storageManager.setTheme(newTheme);
     theme.set(newTheme);
-    
     return newTheme;
   } catch (error) {
     console.error('Failed to toggle theme:', error);
@@ -611,11 +317,6 @@ export async function toggleTheme() {
   }
 }
 
-/**
- * Set theme
- * @param {string} newTheme - Theme value ('light' or 'dark')
- * @returns {Promise<void>}
- */
 export async function setTheme(newTheme) {
   try {
     await storageManager.setTheme(newTheme);
@@ -628,10 +329,6 @@ export async function setTheme(newTheme) {
 
 // -------------------- SIDEBAR ACTIONS --------------------
 
-/**
- * Toggle left sidebar collapsed state
- * @returns {Promise<void>}
- */
 export async function toggleLeftSidebar() {
   try {
     const current = get(leftSidebarCollapsed);
@@ -644,10 +341,6 @@ export async function toggleLeftSidebar() {
   }
 }
 
-/**
- * Toggle right sidebar collapsed state
- * @returns {Promise<void>}
- */
 export async function toggleRightSidebar() {
   try {
     const current = get(rightSidebarCollapsed);
@@ -658,4 +351,50 @@ export async function toggleRightSidebar() {
     console.error('Failed to toggle right sidebar:', error);
     throw error;
   }
+}
+
+// -------------------- LEGACY STUBS --------------------
+// These are no-op stubs for components that still reference collection-based APIs.
+// They will be removed when components are migrated to the workspace model.
+
+export async function createCollection() {
+  console.warn('createCollection is deprecated, use createWorkspace');
+  return null;
+}
+
+export async function updateCollection() {
+  console.warn('updateCollection is deprecated, use updateWorkspace');
+  return null;
+}
+
+export async function deleteCollection() {
+  console.warn('deleteCollection is deprecated, use deleteWorkspace');
+}
+
+export async function setActiveCollection() {
+  console.warn('setActiveCollection is deprecated, use setActiveWorkspace');
+}
+
+export async function addTabToCollection() {
+  console.warn('addTabToCollection is deprecated');
+}
+
+export async function reorderTabs() {
+  console.warn('reorderTabs is deprecated');
+}
+
+export async function loadSpaces() {
+  return loadWorkspaces();
+}
+
+export async function loadCollections() {
+  // No-op: collections no longer exist
+}
+
+export async function loadActiveSpace() {
+  return loadActiveWorkspace();
+}
+
+export async function loadActiveCollection() {
+  // No-op: collections no longer exist
 }
