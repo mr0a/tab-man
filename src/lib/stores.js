@@ -31,6 +31,9 @@ export const rightSidebarCollapsed = writable(false);
 /** Auto-sync enabled state */
 export const autoSyncEnabled = writable(false);
 
+/** Tab view mode: 'grouped' or 'flat' */
+export const tabViewMode = writable('grouped');
+
 // Legacy aliases for components that still reference the old names
 export const spaces = workspaces;
 export const activeSpaceId = activeWorkspaceId;
@@ -85,7 +88,8 @@ export async function loadAllData() {
       loadActiveWorkspace(),
       loadTheme(),
       loadSidebarStates(),
-      loadAutoSyncEnabled()
+      loadAutoSyncEnabled(),
+      loadTabViewMode()
     ]);
   } catch (error) {
     console.error('Failed to load data:', error);
@@ -149,6 +153,28 @@ export async function loadAutoSyncEnabled() {
     console.error('Failed to load auto-sync setting:', error);
     autoSyncEnabled.set(false);
   }
+}
+
+/**
+ * Load tab view mode from storage
+ */
+export async function loadTabViewMode() {
+  try {
+    const mode = await storageManager.getTabViewMode();
+    tabViewMode.set(mode);
+  } catch (error) {
+    console.error('Failed to load tab view mode:', error);
+    tabViewMode.set('grouped');
+  }
+}
+
+/**
+ * Set tab view mode and persist to storage
+ * @param {string} mode - 'grouped' or 'flat'
+ */
+export async function setTabViewModeAction(mode) {
+  await storageManager.setTabViewMode(mode);
+  tabViewMode.set(mode);
 }
 
 /**

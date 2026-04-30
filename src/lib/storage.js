@@ -16,7 +16,8 @@ const DEFAULT_SETTINGS = {
   leftSidebarCollapsed: false,
   rightSidebarCollapsed: false,
   migrationComplete: false,
-  autoSyncEnabled: true
+  autoSyncEnabled: true,
+  tabViewMode: 'grouped'
 };
 
 /**
@@ -326,6 +327,31 @@ export class StorageManager {
     const data = await this._get('settings');
     const settings = data.settings || { ...DEFAULT_SETTINGS };
     settings.autoSyncEnabled = !!enabled;
+    await this._set({ settings });
+  }
+
+  /**
+   * Get tab view mode preference
+   * @returns {Promise<string>} 'grouped' or 'flat'
+   */
+  async getTabViewMode() {
+    const data = await this._get('settings');
+    const settings = data.settings || {};
+    return settings.tabViewMode || 'grouped';
+  }
+
+  /**
+   * Set tab view mode preference
+   * @param {string} mode - 'grouped' or 'flat'
+   * @returns {Promise<void>}
+   */
+  async setTabViewMode(mode) {
+    if (mode !== 'grouped' && mode !== 'flat') {
+      throw new Error('Tab view mode must be "grouped" or "flat"');
+    }
+    const data = await this._get('settings');
+    const settings = data.settings || { ...DEFAULT_SETTINGS };
+    settings.tabViewMode = mode;
     await this._set({ settings });
   }
 

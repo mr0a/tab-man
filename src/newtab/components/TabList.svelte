@@ -3,10 +3,14 @@
     activeWorkspace,
     activeWorkspaceId,
     currentTabs,
+    tabViewMode,
     saveCurrentTabs, 
     restoreTabs, 
     removeTab
   } from '../../lib/stores.js';
+  import TabCard from './TabCard.svelte';
+  import DomainGroup from './DomainGroup.svelte';
+  import ViewModeToggle from './ViewModeToggle.svelte';
   
   // Local state
   let isSaving = false;
@@ -15,6 +19,38 @@
   let messageType = 'success';
   let draggedTabId = null;
   let dragOverTabId = null;
+
+  // Group tabs by domain, sorted by tab count descending
+  $: domainGroups = groupByDomain($currentTabs);
+
+  function groupByDomain(tabs) {
+    const groups = new Map();
+    for (const tab of tabs) {
+      const domain = getDomain(tab.url);
+      if (!groups.has(domain)) {
+        groups.set(domain, { domain, tabs: [], faviconUrl: '' });
+      }
+      const group = groups.get(domain);
+      group.tabs.push(tab);
+      // Use the first tab's favicon as the group icon
+      if (!group.faviconUrl && tab.faviconUrl) {
+        group.faviconUrl = tab.faviconUrl;
+      }
+    }
+    // Sort by tab count desc, then alphabetically
+    return [...groups.values()].sort((a, b) => {
+      if (b.tabs.length !== a.tabs.length) return b.tabs.length - a.tabs.length;
+      return a.domain.localeCompare(b.domain);
+    });
+  }
+
+  function getDomain(url) {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return url;
+    }
+  }
   
   // Handle save current tabs
   async function handleSaveCurrentTabs() {
@@ -63,6 +99,29 @@
       showMessage('Failed to remove tab', 'error');
     }
   }
+
+  // Handle open all tabs in a domain group
+  function handleOpenAll(event) {
+    const { tabs } = event.detail;
+    for (const tab of tabs) {
+      window.open(tab.url, '_blank');
+    }
+    showMessage(`Opened ${tabs.length} tab${tabs.length !== 1 ? 's' : ''}`, 'success');
+  }
+
+  // Handle remove all tabs in a domain group
+  async function handleRemoveGroup(event) {
+    const { tabs } = event.detail;
+    try {
+      for (const tab of tabs) {
+        await removeTab(tab.id);
+      }
+      showMessage(`Removed ${tabs.length} tab${tabs.length !== 1 ? 's' : ''} from ${event.detail.domain}`, 'success');
+    } catch (error) {
+      console.error('Failed to remove group:', error);
+      showMessage('Failed to remove group', 'error');
+    }
+  }
   
   // Show message with auto-hide
   function showMessage(text, type = 'success') {
@@ -73,42 +132,25 @@
     }, 3000);
   }
   
-  // Format timestamp
-  function formatTimestamp(timestamp) {
-    const date = new Date(timestamp);
-    const now = new Date();
-    const diffMs = now - date;
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMs / 3600000);
-    const diffDays = Math.floor(diffMs / 86400000);
-    
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins}m ago`;
-    if (diffHours < 24) return `${diffHours}h ago`;
-    if (diffDays < 7) return `${diffDays}d ago`;
-    
-    return date.toLocaleDateString();
-  }
-  
   // Drag and drop handlers
-  function handleDragStart(event, tabId) {
-    draggedTabId = tabId;
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', tabId);
+  function handleDragStart(event) {
+    const { event: dragEvent, id } = event.detail;
+    draggedTabId = id;
+    dragEvent.dataTransfer.effectAllowed = 'move';
+    dragEvent.dataTransfer.setData('text/plain', id);
   }
   
-  function handleDragOver(event, tabId) {
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    dragOverTabId = tabId;
+  function handleDragOver(event) {
+    const { id } = event.detail;
+    dragOverTabId = id;
   }
   
   function handleDragLeave() {
     dragOverTabId = null;
   }
   
-  async function handleDrop(event, targetTabId) {
-    event.preventDefault();
+  async function handleDrop(event) {
+    const { id: targetTabId } = event.detail;
     
     if (!draggedTabId || draggedTabId === targetTabId) {
       draggedTabId = null;
@@ -117,14 +159,12 @@
     }
     
     try {
-      // Get current tab order
       const tabs = $currentTabs;
       const draggedIndex = tabs.findIndex(t => t.id === draggedTabId);
       const targetIndex = tabs.findIndex(t => t.id === targetTabId);
       
       if (draggedIndex === -1 || targetIndex === -1) return;
       
-      // Update order locally (visual reorder)
       const newTabs = [...tabs];
       const [draggedTab] = newTabs.splice(draggedIndex, 1);
       newTabs.splice(targetIndex, 0, draggedTab);
@@ -143,25 +183,6 @@
   function handleDragEnd() {
     draggedTabId = null;
     dragOverTabId = null;
-  }
-  
-  // Get favicon URL or fallback
-  function getFaviconUrl(tab) {
-    if (tab.faviconUrl && tab.faviconUrl !== '') {
-      return tab.faviconUrl;
-    }
-    // Use a generic globe icon as fallback
-    return 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
-  }
-  
-  // Extract domain from URL
-  function getDomain(url) {
-    try {
-      const urlObj = new URL(url);
-      return urlObj.hostname;
-    } catch {
-      return url;
-    }
   }
 </script>
 
@@ -187,6 +208,7 @@
       
       {#if $activeWorkspaceId}
         <div class="flex items-center gap-3">
+          <ViewModeToggle />
           <button
             on:click={handleRestoreTabs}
             disabled={isRestoring || $currentTabs.length === 0}
@@ -271,68 +293,45 @@
         </button>
       </div>
     {:else}
-      <!-- Tab Tiles Grid with 1.5rem padding -->
+      <!-- Tab Content -->
       <div class="p-6">
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
-          {#each $currentTabs as tab (tab.id)}
-            <div
-              role="button"
-              tabindex="0"
-              draggable="true"
-              on:dragstart={(e) => handleDragStart(e, tab.id)}
-              on:dragover={(e) => handleDragOver(e, tab.id)}
-              on:dragleave={handleDragLeave}
-              on:drop={(e) => handleDrop(e, tab.id)}
-              on:dragend={handleDragEnd}
-              class="group relative bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3 hover:shadow-lg hover:border-primary-400 dark:hover:border-primary-600 transition-all cursor-move {dragOverTabId === tab.id ? 'border-primary-500 dark:border-primary-400 border-2' : ''} {draggedTabId === tab.id ? 'opacity-50' : ''}"
-              title={tab.url}
-            >
-              <!-- Remove button (top-right) -->
-              <button
-                on:click={() => handleRemoveTab(tab.id)}
-                class="absolute top-2 right-2 p-1 rounded-md opacity-0 group-hover:opacity-100 hover:bg-red-100 dark:hover:bg-red-900/30 text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-all"
-                title="Remove tab"
-              >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-              
-              <!-- Favicon -->
-              <div class="w-8 h-8 mb-3">
-                <img 
-                  src={getFaviconUrl(tab)} 
-                  alt=""
-                  class="w-full h-full rounded"
-                  on:error={(e) => {
-                    e.target.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="gray"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
-                  }}
-                />
-              </div>
-              
-              <!-- Title (2 lines max) -->
-              <h3 class="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2 line-clamp-2 min-h-[2.5rem]">
-                {tab.title || 'Untitled'}
-              </h3>
-              
-              <!-- URL -->
-              <a 
-                href={tab.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-xs text-primary-600 dark:text-primary-400 hover:underline block truncate mb-1"
-                title={tab.url}
-              >
-                {getDomain(tab.url)}
-              </a>
-              
-              <!-- Timestamp -->
-              <p class="text-xs text-gray-500 dark:text-gray-400">
-                Saved {formatTimestamp(tab.savedAt)}
-              </p>
-            </div>
-          {/each}
-        </div>
+        {#if $tabViewMode === 'grouped'}
+          <!-- Grouped View -->
+          <div class="space-y-4">
+            {#each domainGroups as group (group.domain)}
+              <DomainGroup
+                domain={group.domain}
+                tabs={group.tabs}
+                faviconUrl={group.faviconUrl}
+                on:openall={handleOpenAll}
+                on:removegroup={handleRemoveGroup}
+                on:removetab={(e) => handleRemoveTab(e.detail.id)}
+                on:dragstart={handleDragStart}
+                on:dragover={handleDragOver}
+                on:dragleave={handleDragLeave}
+                on:drop={handleDrop}
+                on:dragend={handleDragEnd}
+              />
+            {/each}
+          </div>
+        {:else}
+          <!-- Flat View -->
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
+            {#each $currentTabs as tab (tab.id)}
+              <TabCard
+                {tab}
+                isDragOver={dragOverTabId === tab.id}
+                isDragging={draggedTabId === tab.id}
+                on:remove={(e) => handleRemoveTab(e.detail.id)}
+                on:dragstart={handleDragStart}
+                on:dragover={handleDragOver}
+                on:dragleave={handleDragLeave}
+                on:drop={handleDrop}
+                on:dragend={handleDragEnd}
+              />
+            {/each}
+          </div>
+        {/if}
       </div>
     {/if}
   </div>
