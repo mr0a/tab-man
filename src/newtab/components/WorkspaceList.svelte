@@ -27,11 +27,12 @@
     showCreateModal = false;
   }
 
-  // Handle workspace selection
+  // Handle workspace selection — also activates the workspace
   async function handleSelect(event) {
     const { id } = event.detail;
     try {
-      await setActiveWorkspace(id);
+      if ($activeWorkspaceId === id) return;
+      await activateWorkspace(id);
     } catch (error) {
       console.error('Failed to select workspace:', error);
     }
