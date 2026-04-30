@@ -8,18 +8,24 @@
   export let placeholder = 'Enter name...';
   export let initialValue = '';
   export let maxLength = 100;
+  export let showSecondField = false;
+  export let secondFieldLabel = 'Description';
+  export let secondFieldPlaceholder = '';
+  export let secondFieldMaxLength = 500;
   
   // Event dispatcher
   const dispatch = createEventDispatcher();
   
   // Local state
   let inputValue = initialValue;
+  let secondValue = '';
   let error = '';
   let inputElement;
   
   // Reactive: Reset input when modal opens
   $: if (isOpen) {
     inputValue = initialValue;
+    secondValue = '';
     error = '';
     // Focus input after modal transition
     setTimeout(() => {
@@ -49,7 +55,7 @@
       return;
     }
     
-    dispatch('submit', { value: inputValue.trim() });
+    dispatch('submit', { value: inputValue.trim(), secondValue: secondValue.trim() });
     handleClose();
   }
   
@@ -62,6 +68,7 @@
   // Close modal
   function handleClose() {
     inputValue = '';
+    secondValue = '';
     error = '';
   }
   
@@ -154,6 +161,27 @@
           <div class="text-xs text-gray-500 dark:text-gray-400 text-right">
             {inputValue.length} / {maxLength}
           </div>
+
+          <!-- Second Field (optional) -->
+          {#if showSecondField}
+            <label for="modal-second-input" class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+              {secondFieldLabel}
+            </label>
+            <textarea
+              id="modal-second-input"
+              bind:value={secondValue}
+              placeholder={secondFieldPlaceholder}
+              maxlength={secondFieldMaxLength}
+              rows="3"
+              class="w-full px-4 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 transition-colors
+                border-gray-300 dark:border-gray-600 focus:ring-primary-500 dark:focus:ring-primary-500
+                bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100
+                placeholder-gray-400 dark:placeholder-gray-500 resize-none"
+            ></textarea>
+            <div class="text-xs text-gray-500 dark:text-gray-400 text-right">
+              {secondValue.length} / {secondFieldMaxLength}
+            </div>
+          {/if}
         </div>
       </div>
       

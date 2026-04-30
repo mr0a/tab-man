@@ -1,8 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { loadAllData, theme, toggleTheme, leftSidebarCollapsed, toggleLeftSidebar, rightSidebarCollapsed, toggleRightSidebar } from '../lib/stores.js';
-  import SpaceList from './components/SpaceList.svelte';
-  import CollectionList from './components/CollectionList.svelte';
+  import WorkspaceList from './components/WorkspaceList.svelte';
   import TabList from './components/TabList.svelte';
   import RightSidebar from './components/RightSidebar.svelte';
   import CreateModal from './components/CreateModal.svelte';
@@ -219,8 +218,15 @@
           {/if}
         </button>
         
-        <!-- Settings Button (placeholder for future) -->
+        <!-- Settings Button -->
         <button
+          on:click={() => {
+            if (chrome.runtime.openOptionsPage) {
+              chrome.runtime.openOptionsPage();
+            } else {
+              window.open(chrome.runtime.getURL('settings.html'));
+            }
+          }}
           class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
           title="Settings"
           aria-label="Settings"
@@ -258,21 +264,16 @@
         title={$leftSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         aria-label={$leftSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
       >
-        <svg class="w-3 h-3 text-gray-600 dark:text-gray-400 transition-transform {$leftSidebarCollapsed ? '' : 'rotate-180'}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="w-3 h-3 text-gray-600 dark:text-gray-400 transition-transform {$leftSidebarCollapsed ? 'rotate-180' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
         </svg>
       </button>
       
       <!-- Sidebar Content (hidden when collapsed on desktop) -->
       <div class="flex-1 flex flex-col overflow-hidden {$leftSidebarCollapsed ? 'md:hidden' : ''}">
-        <!-- SpaceList Component -->
+        <!-- WorkspaceList Component -->
         <div class="flex-1 overflow-hidden">
-          <SpaceList />
-        </div>
-        
-        <!-- CollectionList Component -->
-        <div class="flex-1 overflow-hidden border-t border-gray-200 dark:border-gray-700">
-          <CollectionList />
+          <WorkspaceList />
         </div>
       </div>
     </aside>
