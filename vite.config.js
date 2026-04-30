@@ -8,6 +8,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         newtab: resolve(__dirname, 'src/newtab/newtab.html'),
+        settings: resolve(__dirname, 'src/settings/settings.html'),
         'service-worker': resolve(__dirname, 'src/background/service-worker.js')
       },
       output: {

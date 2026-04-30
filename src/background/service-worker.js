@@ -117,56 +117,38 @@ async function handleActivateWorkspace(workspaceId, sendResponse) {
     // Set new active workspace in storage
     await storageManager.setActiveWorkspace(workspaceId);
 
-    // Close existing non-extension tabs in the last focused window
-    const allWindows = await chrome.windows.getAll({ populate: false });
-    let targetWindowId;
-    
-    if (allWindows.length > 0) {
-      // Use the last focused window
-      const focusedWindows = await chrome.windows.getLastFocused();
-      targetWindowId = focusedWindows.id;
-    }
+    // Get the last focused window to operate on
+    const focusedWindow = await chrome.windows.getLastFocused();
+    const targetWindowId = focusedWindow.id;
 
-    const queryOpts = targetWindowId ? { windowId: targetWindowId } : {};
-    const currentTabs = await chrome.tabs.query(queryOpts);
+    // Close existing non-extension tabs in target window
+    const currentTabs = await chrome.tabs.query({ windowId: targetWindowId });
     const tabsToClose = currentTabs.filter(t =>
-      t.url && !t.url.startsWith('chrome://') && !t.url.startsWith('chrome-extension://')
+      t.url &&
+      !t.url.startsWith('chrome://') &&
+      !t.url.startsWith('chrome-extension://') &&
+      t.url !== 'about:blank'
     );
 
-    if (tabsToClose.length > 0) {
-      await chrome.tabs.remove(tabsToClose.map(t => t.id));
-    }
-
-    // Open workspace tabs — first tab is active, rest are discarded (sleep state)
+    // Open workspace tabs first (so window doesn't close when all tabs removed)
     const workspaceTabs = workspace.tabs || [];
     const sortedTabs = [...workspaceTabs].sort((a, b) => (a.order || 0) - (b.order || 0));
-    const createdTabIds = [];
 
     for (let i = 0; i < sortedTabs.length; i++) {
       try {
-        const createOpts = {
+        await chrome.tabs.create({
           url: sortedTabs[i].url,
-          active: i === 0
-        };
-        if (targetWindowId) {
-          createOpts.windowId = targetWindowId;
-        }
-        const created = await chrome.tabs.create(createOpts);
-        createdTabIds.push({ id: created.id, isFirst: i === 0 });
+          active: i === 0,
+          windowId: targetWindowId
+        });
       } catch (e) {
         console.warn('Failed to create tab:', sortedTabs[i].url, e.message);
       }
     }
 
-    // Discard non-active tabs to put them in sleep state (loads only when clicked)
-    for (const { id, isFirst } of createdTabIds) {
-      if (!isFirst) {
-        try {
-          await chrome.tabs.discard(id);
-        } catch (e) {
-          // Tab may not be discardable yet, that's ok
-        }
-      }
+    // Now close old tabs (after new ones are created to prevent window from closing)
+    if (tabsToClose.length > 0) {
+      await chrome.tabs.remove(tabsToClose.map(t => t.id));
     }
 
     // Start sync for new workspace and resume

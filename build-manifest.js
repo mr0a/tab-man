@@ -20,18 +20,26 @@ if (fs.existsSync(iconsSrc)) {
   console.log('Icons copied to dist/');
 }
 
-// Move newtab.html to root of dist and fix asset paths
-const newtabSrc = path.join(__dirname, 'dist', 'src', 'newtab', 'newtab.html');
-const newtabDest = path.join(__dirname, 'dist', 'newtab.html');
-
-if (fs.existsSync(newtabSrc)) {
-  let newtabContent = fs.readFileSync(newtabSrc, 'utf-8');
-  // Fix asset paths to be relative
-  newtabContent = newtabContent.replace(/src="\/assets\//g, 'src="assets/');
-  newtabContent = newtabContent.replace(/href="\/assets\//g, 'href="assets/');
-  fs.writeFileSync(newtabDest, newtabContent);
-  console.log('Newtab.html moved to dist root with fixed paths');
+// Move HTML files to root of dist and fix asset paths
+const moveHtmlToRoot = (fileName, srcDir) => {
+  const src = path.join(__dirname, 'dist', 'src', srcDir, fileName);
+  const dest = path.join(__dirname, 'dist', fileName);
   
-  // Clean up src directory
-  fs.rmSync(path.join(__dirname, 'dist', 'src'), { recursive: true, force: true });
+  if (fs.existsSync(src)) {
+    let content = fs.readFileSync(src, 'utf-8');
+    // Fix asset paths to be relative
+    content = content.replace(/src="\/assets\//g, 'src="assets/');
+    content = content.replace(/href="\/assets\//g, 'href="assets/');
+    fs.writeFileSync(dest, content);
+    console.log(`${fileName} moved to dist root with fixed paths`);
+  }
+};
+
+moveHtmlToRoot('newtab.html', 'newtab');
+moveHtmlToRoot('settings.html', 'settings');
+
+// Clean up src directory
+const distSrcDir = path.join(__dirname, 'dist', 'src');
+if (fs.existsSync(distSrcDir)) {
+  fs.rmSync(distSrcDir, { recursive: true, force: true });
 }

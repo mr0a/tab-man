@@ -193,15 +193,6 @@ export class TabManager {
           result.createdTabIds.push(createdTab.id);
           result.successCount++;
 
-          // Discard non-active tabs to put them in sleep state
-          if (!(focusFirst && i === 0)) {
-            try {
-              await chrome.tabs.discard(createdTab.id);
-            } catch (e) {
-              // Tab may not be discardable yet
-            }
-          }
-
         } catch (error) {
           result.failedCount++;
           result.errors.push({

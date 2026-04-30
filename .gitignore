@@ -5,3 +5,4 @@ dist/
 .kiro
 *.md
 .vscode
+.agents/
