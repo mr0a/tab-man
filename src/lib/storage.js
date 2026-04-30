@@ -16,7 +16,7 @@ const DEFAULT_SETTINGS = {
   leftSidebarCollapsed: false,
   rightSidebarCollapsed: false,
   migrationComplete: false,
-  autoSyncEnabled: false
+  autoSyncEnabled: true
 };
 
 /**

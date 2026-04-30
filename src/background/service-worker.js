@@ -219,21 +219,32 @@ async function handleSetAutoSync(enabled, sendResponse) {
 // ==================== TAB EVENT LISTENERS ====================
 
 chrome.tabs.onCreated.addListener((tab) => {
-  if (autoSyncEnabled && workspaceSync.isActive()) {
+  if (workspaceSync.isActive()) {
     workspaceSync.scheduleSync();
+    broadcastToNewTabPages({
+      type: 'TABS_CHANGED',
+      action: 'added',
+      workspaceId: workspaceSync._activeWorkspaceId,
+      tabId: tab.id ? String(tab.id) : null
+    });
   }
 });
 
 chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
-  if (autoSyncEnabled && workspaceSync.isActive()) {
+  if (workspaceSync.isActive()) {
     workspaceSync.scheduleSync();
+    broadcastToNewTabPages({
+      type: 'TABS_CHANGED',
+      action: 'removed',
+      workspaceId: workspaceSync._activeWorkspaceId,
+      tabId: String(tabId)
+    });
   }
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.status === 'complete' && autoSyncEnabled && workspaceSync.isActive()) {
+  if (changeInfo.status === 'complete' && workspaceSync.isActive()) {
     workspaceSync.scheduleSync();
-
     broadcastToNewTabPages({
       type: 'TABS_CHANGED',
       action: 'updated',
@@ -244,8 +255,14 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 });
 
 chrome.tabs.onMoved.addListener((tabId, moveInfo) => {
-  if (autoSyncEnabled && workspaceSync.isActive()) {
+  if (workspaceSync.isActive()) {
     workspaceSync.scheduleSync();
+    broadcastToNewTabPages({
+      type: 'TABS_CHANGED',
+      action: 'reordered',
+      workspaceId: workspaceSync._activeWorkspaceId,
+      tabId: String(tabId)
+    });
   }
 });
 

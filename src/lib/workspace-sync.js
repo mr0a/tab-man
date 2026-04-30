@@ -6,7 +6,7 @@
  */
 
 import { StorageManager } from './storage.js';
-import { createWorkspaceTab, validateTabURL } from './data-models.js';
+import { createWorkspaceTab, isFilteredUrl, validateTabURL } from './data-models.js';
 
 const DEBOUNCE_DELAY = 1000;
 
@@ -143,14 +143,7 @@ export class WorkspaceSync {
       for (let i = 0; i < chromeTabs.length; i++) {
         const tab = chromeTabs[i];
         if (!tab.url) continue;
-
-        const url = tab.url.toLowerCase();
-        if (url.startsWith('chrome://') ||
-            url.startsWith('chrome-extension://') ||
-            url.startsWith('edge://') ||
-            url.startsWith('about:')) {
-          continue;
-        }
+        if (isFilteredUrl(tab.url)) continue;
 
         const validation = validateTabURL(tab.url);
         if (!validation.valid) continue;

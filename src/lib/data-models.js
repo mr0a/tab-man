@@ -63,6 +63,25 @@ export function validateFocusTopic(topic) {
 }
 
 /**
+ * Check if a URL should be filtered out from workspace sync.
+ * Excludes chrome://, chrome-extension://, edge://, about: URLs.
+ * @param {string} url - URL to check
+ * @returns {boolean} True if the URL should be excluded
+ */
+export function isFilteredUrl(url) {
+  if (!url || typeof url !== 'string') return true;
+  const lower = url.toLowerCase();
+  return (
+    lower.startsWith('chrome://') ||
+    lower.startsWith('chrome-extension://') ||
+    lower.startsWith('edge://') ||
+    lower.startsWith('about:') ||
+    lower.startsWith('brave://') ||
+    lower.startsWith('vivaldi://')
+  );
+}
+
+/**
  * Validate Tab URL
  * @param {string} url - URL to validate
  * @returns {{valid: boolean, error?: string}} Validation result

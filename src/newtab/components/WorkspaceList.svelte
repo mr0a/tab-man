@@ -2,9 +2,12 @@
   import { workspaces, activeWorkspaceId, setActiveWorkspace, activateWorkspace, deactivateWorkspace, createWorkspace, updateWorkspace, deleteWorkspace } from '../../lib/stores.js';
   import WorkspaceCard from './WorkspaceCard.svelte';
   import CreateModal from './CreateModal.svelte';
+  import ConfirmDialog from './ConfirmDialog.svelte';
 
   // Local state
   let showCreateModal = false;
+  let showDeleteConfirm = false;
+  let deleteTarget = null;
 
   // Open create modal
   function handleCreateClick() {
@@ -49,17 +52,30 @@
     }
   }
 
-  // Handle workspace delete
-  async function handleDelete(event) {
+  // Handle workspace delete - show confirm dialog
+  function handleDelete(event) {
     const { id, name } = event.detail;
-    if (confirm(`Are you sure you want to delete "${name}"? This will also delete all tabs within this workspace.`)) {
-      try {
-        await deleteWorkspace(id);
-      } catch (error) {
-        console.error('Failed to delete workspace:', error);
-        alert('Failed to delete workspace. Please try again.');
-      }
+    deleteTarget = { id, name };
+    showDeleteConfirm = true;
+  }
+
+  // Confirm delete
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    try {
+      await deleteWorkspace(deleteTarget.id);
+    } catch (error) {
+      console.error('Failed to delete workspace:', error);
+      alert('Failed to delete workspace. Please try again.');
     }
+    deleteTarget = null;
+    showDeleteConfirm = false;
+  }
+
+  // Cancel delete
+  function cancelDelete() {
+    deleteTarget = null;
+    showDeleteConfirm = false;
   }
 
   // Handle activate/deactivate
@@ -130,5 +146,16 @@
     secondFieldMaxLength={500}
     on:submit={handleCreateSubmit}
     on:cancel={handleCreateCancel}
+  />
+
+  <!-- Delete Confirmation Dialog -->
+  <ConfirmDialog
+    bind:isOpen={showDeleteConfirm}
+    title="Delete Workspace"
+    message={deleteTarget ? `Are you sure you want to delete "${deleteTarget.name}"? This will also delete all tabs within this workspace.` : ''}
+    confirmText="Delete"
+    isDanger={true}
+    onconfirm={confirmDelete}
+    oncancel={cancelDelete}
   />
 </div>
